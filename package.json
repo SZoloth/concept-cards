@@ -1,0 +1,68 @@
+{
+  "name": "concept-cards",
+  "version": "0.1.0",
+  "description": "Interactive concept cards for the wrong mental models a tutoring agent finds, with spaced review. A companion to the socratic-tutor agent skill.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "agent-skill",
+    "claude-code",
+    "socratic-tutor",
+    "spaced-repetition",
+    "fsrs",
+    "learning",
+    "misconceptions"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SZoloth/concept-cards.git"
+  },
+  "homepage": "https://github.com/SZoloth/concept-cards#readme",
+  "bugs": {
+    "url": "https://github.com/SZoloth/concept-cards/issues"
+  },
+  "bin": {
+    "cards": "./bin/cards.mjs",
+    "concept-cards": "./bin/cards.mjs"
+  },
+  "files": [
+    "bin/cards.mjs",
+    "dist",
+    "skills",
+    "examples",
+    "docs/demo.gif",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/build-cli.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "cards": "bin/cards",
+    "prepack": "pnpm build",
+    "prepublishOnly": "pnpm build && pnpm test"
+  },
+  "devDependencies": {
+    "@json-render/core": "^0.23.2",
+    "@json-render/react": "^0.23.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "ts-fsrs": "^6.0.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}

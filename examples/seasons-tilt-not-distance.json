@@ -1,0 +1,119 @@
+{
+  "id": "seasons-tilt-not-distance",
+  "concept": "Tilt, not distance, makes seasons",
+  "domain": "Astronomy",
+  "topic": "Astronomy basics",
+  "misconceptions": [
+    { "id": "closer-means-summer", "statement": "Summer happens because Earth is closer to the sun." },
+    { "id": "same-season-everywhere", "statement": "The whole planet has the same season at the same time." },
+    { "id": "tilt-brings-half-closer", "statement": "Tilt makes summer by putting your half of Earth closer to the sun." },
+    { "id": "orbit-very-oval", "statement": "Earth's orbit is a long oval, so its distance from the sun swings a lot." }
+  ],
+  "correct": "Earth's axis is tilted 23.5° and keeps pointing the same way in space, so each half takes turns leaning toward the sun and getting its most direct rays. Earth is actually closest to the sun in early January, during northern winter.",
+  "evidence": {
+    "quote": "Isn't summer just when Earth is closest to the sun?",
+    "source": "Demo card (illustrative learner quote)"
+  },
+  "sources": [
+    { "label": "NASA Space Place: What causes the seasons?", "url": "https://spaceplace.nasa.gov/seasons/en/" },
+    { "label": "NOAA National Weather Service (Cleveland): The seasons, the equinox, and the solstices", "url": "https://www.weather.gov/cle/seasons" }
+  ],
+  "createdAt": "2026-12-09T20:00:00.000Z",
+  "spec": {
+    "root": "card",
+    "elements": {
+      "card": { "type": "Beats", "props": {}, "children": ["claim", "predict", "guess", "steps", "reframe", "check"] },
+      "claim": {
+        "type": "Claim",
+        "props": {
+          "quote": "Isn't summer just when Earth is closest to the sun?",
+          "setup": "Line up the calendar with Earth's orbit and see if distance explains summer."
+        }
+      },
+      "predict": {
+        "type": "Choice",
+        "props": {
+          "role": "predict",
+          "question": "Earth's distance from the sun changes over the year. When is it closest?",
+          "options": [
+            { "text": "Early January", "correct": true, "why": "Earth is closest in the first week of January, in the middle of northern winter." },
+            { "text": "Early April", "correct": false, "why": "Not quite. The closest point comes in the first week of January." },
+            { "text": "Early July", "correct": false, "misconception": "closer-means-summer", "why": "Early July is the farthest point of the orbit, yet it's summer in the north." },
+            { "text": "Early October", "correct": false, "why": "Not quite. The closest point comes in the first week of January." }
+          ]
+        }
+      },
+      "guess": {
+        "type": "Guess",
+        "props": {
+          "question": "How much closer is Earth at its nearest point than at its farthest?",
+          "answer": 0.033,
+          "min": 0,
+          "max": 0.5,
+          "format": "percent",
+          "reveal": "About 3%: 91.4 million miles against 94.5 million. The orbit is close to a circle."
+        }
+      },
+      "steps": {
+        "type": "Steps",
+        "props": {
+          "title": "One year, seen from the north",
+          "steps": [
+            { "label": "Early January", "body": "Earth is at its closest, 91.4 million miles. The Northern Hemisphere is in winter." },
+            { "label": "June", "body": "The north end of the axis leans toward the sun. Its half gets the most direct rays: summer." },
+            { "label": "Early July", "body": "Earth is at its farthest, 94.5 million miles. The north is still in summer." },
+            { "label": "December", "body": "The axis still points the same way in space, so now the north leans away. Its rays arrive at a slant: winter." },
+            { "label": "Down south", "body": "The south leans the opposite way, so its seasons are flipped: summer in December, winter in June." }
+          ]
+        }
+      },
+      "reframe": {
+        "type": "Reframe",
+        "props": {
+          "stats": [
+            { "label": "Closest to sun", "value": "Early Jan" },
+            { "label": "Farthest", "value": "Early Jul" },
+            { "label": "Axis tilt", "value": "23.5°", "accent": true }
+          ],
+          "statement": "**Tilt** makes seasons: your half has summer when it leans toward the sun and gets direct rays.",
+          "detail": "Distance changes by only about 3% over a year, and the closest point falls in northern winter."
+        }
+      },
+      "check": {
+        "type": "Choice",
+        "props": {
+          "role": "check",
+          "question": "It's early January. What season is Sydney, Australia having, and what causes it?",
+          "options": [
+            { "text": "Summer: the south leans toward the sun", "correct": true, "why": "In January the south end of the axis tips sunward, so Sydney gets direct rays." },
+            { "text": "Summer: Earth is nearest the sun then", "correct": false, "misconception": "closer-means-summer", "why": "Earth is nearest in January, but the north has winter at the same distance. Distance can't be the cause." },
+            { "text": "Winter, the same season the north has", "correct": false, "misconception": "same-season-everywhere", "why": "The two halves lean opposite ways, so their seasons are flipped." },
+            { "text": "Summer: its half of Earth sits nearer the sun", "correct": false, "misconception": "tilt-brings-half-closer", "why": "Leaning changes the angle the rays arrive at. Direct rays bring summer; slanted rays bring winter." }
+          ]
+        }
+      }
+    }
+  },
+  "retests": [
+    {
+      "role": "check",
+      "question": "A planet's orbit is a near-perfect circle, but its axis is tilted 25°. Will it have seasons?",
+      "options": [
+        { "text": "Yes: each half takes turns leaning starward", "correct": true, "why": "Seasons come from the tilt, so a circular orbit still has them." },
+        { "text": "No: its distance from the star never changes", "correct": false, "misconception": "closer-means-summer", "why": "Earth's distance barely changes either, and it has strong seasons. Tilt does the work." },
+        { "text": "Yes, but both halves get summer at the same time", "correct": false, "misconception": "same-season-everywhere", "why": "When one half leans toward the star, the other leans away, so their seasons are opposite." },
+        { "text": "Yes, because the tilted pole gets nearer the star", "correct": false, "misconception": "tilt-brings-half-closer", "why": "The tilt changes how directly the light hits, not how far away the star is." }
+      ]
+    },
+    {
+      "role": "check",
+      "question": "In early July, Earth is at its farthest from the sun. What season is New York having?",
+      "options": [
+        { "text": "Summer: the north is tipped toward the sun", "correct": true, "why": "In July the north end of the axis leans sunward, so New York gets direct rays despite the distance." },
+        { "text": "Winter: it's the farthest point of the orbit", "correct": false, "misconception": "closer-means-summer", "why": "Distance doesn't set the season. New York has summer at the farthest point." },
+        { "text": "Winter: the orbit swings far out each July", "correct": false, "misconception": "orbit-very-oval", "why": "The orbit is close to a circle. July is only about 3% farther than January." },
+        { "text": "The same season Sydney is having", "correct": false, "misconception": "same-season-everywhere", "why": "Sydney is in the south, which leans away in July: it has winter." }
+      ]
+    }
+  ]
+}

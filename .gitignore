@@ -1,0 +1,9 @@
+node_modules/
+dist/
+evals/out/
+evals/*.log
+.claude/
+fixtures/private/
+.pstack/picky/
+bin/cards.mjs
+*.tgz

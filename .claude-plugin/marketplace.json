@@ -1,0 +1,11 @@
+{
+  "name": "concept-cards",
+  "owner": { "name": "concept-cards" },
+  "plugins": [
+    {
+      "name": "concept-cards",
+      "source": "./",
+      "description": "Interactive concept cards for the wrong mental models a tutoring agent finds, with spaced review. A companion to the socratic-tutor skill."
+    }
+  ]
+}

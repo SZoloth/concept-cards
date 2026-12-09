@@ -1,0 +1,3 @@
+#!/bin/sh
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+exec node --import "$here/../node_modules/tsx/dist/esm/index.mjs" "$here/../src/cli.ts" "$@"

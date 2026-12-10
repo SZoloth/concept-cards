@@ -25,7 +25,8 @@ Built for public release as a companion to Jane Street's socratic-tutor (janestr
 A card is 4-7 beats, one per screen (Sam chose this over a single scrolling card and over a flow-map-only card, 2026-12-09). The first version, a scrolling page of text with a quiz attached, was rejected as "terrible".
 
 - Draw the idea. Each beat is one picture or one act; prose only in Claim, Reframe and captions, under hard length caps in `src/catalog.ts`.
-- Belief first, then reality: Split and Flow open on "Your model" (the learner's belief drawn) and flip to "What happens".
+- Primitives (16): Claim, Split, Flow, Guess, Scrubber, Steps, Order, Reframe, Code, Choice, and (added 2026-12-09, Sam picked all five plus Dots and Trace) Plot, Matrix, Delta, Scene, Loop, Dots, Trace in `app/primitives.tsx`. Formulas take x and k plus sin, cos, tan and pi.
+- Belief first, then reality: Split, Flow, Plot, Delta, Loop and Dots open on "Your model" (the learner's belief drawn) and flip to "What happens".
 - Commit before reveal: Guess, predict Choices, Split's ask and Order gate Continue until the learner acts.
 - Color: pass-through quantities are neutral greys, the part that matters is the accent, ok/miss only for feedback.
 - Look (direction C "Quiet", Sam 2026-12-09, with A's motion and B's keys): no header bar; a 3px progress line is the only fixed chrome. The drawing is the page: Split draws equal-width columns whose heights compare the parts (one encoding only: width and height together overstate the big part); Claim and Reframe sit large and centered. Options and lists are hairline rows, not boxes. Every next act lives in one floating pill at the bottom: a beat registers its act with `useAction` ("Lock in my guess", "See what happens", or a hint like "Pick an answer"), and the pill becomes Continue once the beat is done.

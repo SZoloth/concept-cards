@@ -7,7 +7,7 @@ description: "Turn a wrong mental model the user just showed into an interactive
 
 A card targets one wrong mental model, not a topic. It plays one screen ("beat") at a time: the learner's own claim, then their belief drawn as a picture and flipped to what really happens, a guess they commit to before the reveal, the right idea said once, and a check question in a new situation whose wrong answers each name the belief behind them. The app records which wrong belief a miss came from and brings the card back days later (FSRS scheduling, at most 5 reviews a day), asking a different version of the check each time.
 
-Everything goes through the `cards` CLI. If `cards` isn't on the PATH, run `npx -y concept-cards@0.2.0` in its place (for example `npx -y concept-cards@0.2.0 due`). Use exactly that version: it is the release this skill was written for, so a newer upload can't run unreviewed. Cards and the review log live in `~/.local/share/concept-cards/` (override with `CONCEPT_CARDS_DIR`). The app runs locally on `http://127.0.0.1:4517`; nothing leaves the machine.
+Everything goes through the `cards` CLI. If `cards` isn't on the PATH, run `npx -y concept-cards@0.3.0` in its place (for example `npx -y concept-cards@0.3.0 due`). Use exactly that version: it is the release this skill was written for, so a newer upload can't run unreviewed. Cards and the review log live in `~/.local/share/concept-cards/` (override with `CONCEPT_CARDS_DIR`). The app runs locally on `http://127.0.0.1:4517`; nothing leaves the machine.
 
 ## With socratic-tutor
 

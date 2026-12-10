@@ -5,7 +5,7 @@ import { z } from "zod";
 // A card is a sequence of beats, one per screen. Each beat is one visual primitive and asks
 // for at most one act. Text limits are hard caps: the model draws the idea, it doesn't write an essay.
 const t = (max: number) => z.string().min(1).max(max);
-const expr = t(120).describe("arithmetic in x: + - * / ^ ( ), numbers, min max abs sqrt log log2 log10 exp round floor ceil; a constant like \"40\" is fine");
+const expr = t(120).describe("arithmetic in x (and k in a Plot): + - * / ^ ( ), numbers, pi, min max abs sqrt log log2 log10 exp round floor ceil sin cos tan; a constant like \"40\" is fine");
 const format = z.enum(["money", "int", "fixed1", "percent", "multiple", "compact"]).optional().describe("money: $1,000 / $10M · int: 12,345 · fixed1: 3.1 · percent: a fraction, 0.25 → 25% · multiple: 10 → 10× · compact: 1.2M (default)");
 const param = z.object({ label: t(48), min: z.number(), max: z.number(), step: z.number().positive(), initial: z.number(), format });
 
@@ -110,6 +110,98 @@ export const components = {
     Code: {
       props: z.object({ code: t(600), caption: t(160) }),
       description: "A short code or terminal snippet (under 12 lines) with a one-line caption saying what to notice.",
+    },
+    Plot: {
+      props: z.object({
+        title: t(60),
+        x: z.object({ label: t(28), min: z.number(), max: z.number(), format }).describe("the horizontal axis; line exprs are in x"),
+        format: format.describe("format of the vertical values"),
+        lines: z.array(z.object({ label: t(28), expr, accent: z.boolean().optional() })).min(1).max(3),
+        model: z.object({ label: t(28), expr }).optional().describe("the learner's belief as a curve: the plot opens with only this dashed line, then flips to the real lines"),
+        param: param.optional().describe("a slider for k; line exprs may use k"),
+        caption: t(160).optional(),
+      }),
+      description: "Curves over a range (time, quantity, size), with a cursor that reads values. Use when the misconception is about how something grows or scales: compounding, multiples, marginal cost, diminishing returns. Draw the belief as model.",
+    },
+    Matrix: {
+      props: z.object({
+        prompt: t(110),
+        rows: z.array(t(28)).min(2).max(5).describe("the things being confused (\"Skill\", \"Script\", \"CLI\")"),
+        cols: z.array(t(22)).min(2).max(4).describe("properties each thing has or lacks (\"A model reads it\", \"Runs on its own\")"),
+        cells: z.array(z.array(z.boolean())).describe("cells[row][col]: true when that thing has that property"),
+        explain: t(180),
+      }),
+      description: "A grid of things against properties. The learner marks which cells are true, then checks. Use when the misconception confuses kinds of things: what a term is, which product includes what, what can and can't change.",
+    },
+    Delta: {
+      props: z.object({
+        title: t(60),
+        format,
+        before: z.object({ label: t(24), value: z.number() }),
+        after: z.object({ label: t(24), value: z.number() }),
+        change: t(28).describe("label for the difference, the part that counts (\"Value created\")"),
+        model: z.object({ label: t(28), value: z.number() }).optional().describe("what the learner counted instead (often the whole after value)"),
+        caption: t(160).optional(),
+      }),
+      description: "Two states side by side with the difference lit up. Use when the learner counts a total where only the change matters: value created, incremental gain, a saving versus the whole budget.",
+    },
+    Scene: {
+      props: z.object({
+        title: t(60),
+        param: param.optional().describe("a slider for x; shape coordinates are exprs in x"),
+        shapes: z
+          .array(
+            z.object({
+              kind: z.enum(["circle", "line", "label"]),
+              x: expr.describe("position in a 100 wide by 60 tall box; exprs in x"),
+              y: expr,
+              r: expr.optional().describe("circle radius"),
+              ry: expr.optional().describe("vertical radius, for an ellipse such as an orbit"),
+              x2: expr.optional().describe("line end"),
+              y2: expr.optional(),
+              text: t(24).optional().describe("label text, or a short tag next to a circle"),
+              tone: z.enum(["fg", "muted", "accent", "ok", "miss"]).optional(),
+              fill: z.boolean().optional().describe("filled circle instead of a ring"),
+              dashed: z.boolean().optional(),
+              arrow: z.boolean().optional().describe("arrowhead at a line's end"),
+            }),
+          )
+          .min(1)
+          .max(16),
+        caption: t(160).optional(),
+      }),
+      description: "A small 2D drawing from circles, lines and labels whose positions are formulas of a slider. Use for spatial and physical ideas: orbits and tilt, angles, forces, geometry. Use sin and cos for rotation.",
+    },
+    Loop: {
+      props: z.object({
+        title: t(60),
+        nodes: z.array(z.object({ id: t(24), label: t(14) })).min(2).max(6).describe("placed around a circle in order"),
+        edges: z.array(z.object({ from: z.string(), to: z.string(), label: t(18), sign: z.enum(["+", "-"]).optional().describe("+: more causes more; -: more causes less") })).min(2).max(8),
+        model: z.object({ edges: z.array(z.object({ from: z.string(), to: z.string(), label: t(18) })).min(1).max(6) }).optional().describe("the learner's belief, usually the same nodes as a one-way line with the feedback edge missing"),
+        caption: t(160).optional(),
+      }),
+      description: "A cycle of causes with dots moving around it. Use for feedback and self-reinforcing effects: signals that train a system, discounts that cannibalize, growth that funds growth. Draw the belief (the open line) as model.",
+    },
+    Dots: {
+      props: z.object({
+        title: t(60),
+        total: z.number().int().min(10).max(1000).describe("how many dots in all (100 or 1000 read best)"),
+        groups: z.array(z.object({ label: t(32), count: z.number().int().min(0), accent: z.boolean().optional() })).min(1).max(4).describe("colored groups; the rest of the dots stay grey"),
+        model: z.object({ label: t(32), count: z.number().int().min(0) }).optional().describe("what the learner expected, drawn first as a count of lit dots"),
+        caption: t(160).optional(),
+      }),
+      description: "A grid of dots where each dot is one case. Use for chance, risk and base rates: how many positives are false, how rare something is, what 1% of a group looks like. Counts, not percentages.",
+    },
+    Trace: {
+      props: z.object({
+        title: t(60),
+        code: t(600).describe("under 14 lines"),
+        steps: z
+          .array(z.object({ line: z.number().int().min(1).describe("1-based line being run"), vars: z.array(z.object({ name: t(16), value: t(24) })).max(6), note: t(120).optional() }))
+          .min(2)
+          .max(12),
+      }),
+      description: "Step through code one line at a time and watch variables change. Use for programming misconceptions: copy versus reference, loop variables, async order, scope.",
     },
     Choice: {
       props: z.object({ role: z.enum(["predict", "check"]), question: t(200), options: z.array(choiceOption).min(2).max(4) }),

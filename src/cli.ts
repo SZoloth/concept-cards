@@ -234,7 +234,7 @@ A card is one JSON file:
 
 A card is 4-7 beats shown one per screen. Draw the idea; don't explain it in prose.
 1. Claim: the learner's words.
-2-3 beats that make them look at and act on the idea: Split, Flow, Guess, Scrubber, Steps, Order, a Choice with role "predict", Code.
+2-4 beats that make them look at and act on the idea: Split, Flow, Plot, Matrix, Delta, Scene, Loop, Dots, Trace, Guess, Scrubber, Steps, Order, a Choice with role "predict", Code.
    Prefer a picture over a sentence. Use the "Your model" view (model prop on Split and Flow) to draw their belief first, then flip it.
    Make them commit before they see the answer (Guess, predict, Split's ask, Order). A predict goes BEFORE the beat that reveals its answer, never after.
    A Flow's model.edges draw the belief's wiring (at least one). Mark the parts of the belief that are true with holds: true; they draw plain, the false parts draw as mistakes.
@@ -250,11 +250,18 @@ Text caps are enforced; aim well under them. No paragraphs anywhere.
 Numbers you invent for a scenario are fine if the arithmetic is right and a caption or setup says they're illustrative.
 Formulas (expr) are arithmetic in x. cards validate evaluates them at every value the slider can land on (up to 2,000 of them); it can't check your intent, so compute two values by hand.
 
-Pick primitives by the shape of the idea:
+Pick primitives by the shape of the idea. Prefer a picture beat to a text beat (Steps, Order, Choice):
 - where a total goes, what share counts → Split
 - who sends what to whom, what owns what, pass-through → Flow
+- how something grows or scales over a range (compounding, multiples, marginal cost) → Plot, with the belief as model
+- which kind of thing is which (terms, products, what includes what) → Matrix
+- counting a total where only the change matters (value created, a saving) → Delta
+- space, angles, motion, forces (orbits, tilt, geometry) → Scene
+- feedback or a cycle (signals that train, growth that funds growth) → Loop
+- chance, risk, base rates → Dots (counts, not percentages)
+- what code does as it runs (references, loops, async order) → Trace
 - intuition about size is off → Guess
-- how quantities respond to a change → Scrubber
+- how quantities respond to a change, at one moment → Scrubber
 - a process or lifecycle → Steps (or Order to make them build it)
 
 Validate before adding: \`cards validate card.json\`, then \`cards add card.json\`.

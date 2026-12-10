@@ -13,7 +13,7 @@ It is a companion to Jane Street's [socratic-tutor](https://github.com/janestree
 A card targets one belief, such as "summer happens because Earth is closer to the sun". It plays one screen at a time:
 
 1. Your own words, quoted.
-2. Your belief drawn as a picture (columns, a flow map), which you flip to see what actually happens.
+2. Your belief drawn as a picture, which you flip to see what actually happens. Cards draw with 16 kinds of screen: columns, flow maps, curves, before-and-after, feedback loops, dot grids for chance, small physics drawings, a grid of things against properties, step-through code, and more.
 3. A guess or prediction you commit to before the answer appears.
 4. The right idea, said once.
 5. A check question in a new situation. Each wrong answer names the belief behind it, so a miss tells you which wrong idea is still there.

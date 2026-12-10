@@ -5,17 +5,18 @@ import { compile } from "../src/expr.ts";
 import { fmt, type Format } from "../src/format.ts";
 import { Inline } from "./inline.tsx";
 import { shuffle, useAction, useBeat, useReadyNow } from "./beat.ts";
+import { Delta, Dots, Loop, Matrix, Plot, Scene, Trace } from "./primitives.tsx";
 
 type C = typeof components;
 type P<K extends keyof C> = z.infer<C[K]["props"]>;
 
-const Headline = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
+export const Headline = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
   <h2 className={`wrap-balance text-head font-semibold leading-[1.15] tracking-[-0.03em] ${className}`}>{children}</h2>
 );
-const Kicker = ({ children }: { children: ReactNode }) => <div className="mb-3 min-w-0 text-[13px] text-fg-3">{children}</div>;
+export const Kicker = ({ children }: { children: ReactNode }) => <div className="mb-3 min-w-0 text-[13px] text-fg-3">{children}</div>;
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function ModelToggle({ real, set }: { real: boolean; set: (r: boolean) => void }) {
+export function ModelToggle({ real, set }: { real: boolean; set: (r: boolean) => void }) {
   const { active } = useBeat();
   useEffect(() => {
     if (!active) return;
@@ -35,7 +36,7 @@ function ModelToggle({ real, set }: { real: boolean; set: (r: boolean) => void }
   );
 }
 
-function Slider({ p, x, set, autoFocus }: { p: { label: string; min: number; max: number; step: number; format?: Format }; x: number; set: (x: number) => void; autoFocus?: boolean }) {
+export function Slider({ p, x, set, autoFocus }: { p: { label: string; min: number; max: number; step: number; format?: Format }; x: number; set: (x: number) => void; autoFocus?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const { active } = useBeat();
   useEffect(() => { if (active && autoFocus) ref.current?.focus({ preventScroll: true }); }, [active, autoFocus]);
@@ -471,7 +472,7 @@ function Choice({ props }: { props: P<"Choice"> }) {
   );
 }
 
-export const beats: { [K in keyof C]?: FC<{ props: P<K> }> } = { Claim, Split, Flow, Guess, Scrubber, Steps, Order, Reframe, Code, Choice };
+export const beats: { [K in keyof C]?: FC<{ props: P<K> }> } = { Claim, Split, Flow, Guess, Scrubber, Steps, Order, Reframe, Code, Choice, Plot, Matrix, Delta, Scene, Loop, Dots, Trace };
 
 function CountUp({ to, format }: { to: number; format?: Format }) {
   const [v, setV] = useState(0);

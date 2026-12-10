@@ -5,6 +5,7 @@ import { request } from "node:http";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { parseCard } from "../src/card.ts";
+import { layoutLoop } from "../app/loop.ts";
 import { compile } from "../src/expr.ts";
 import { writeCard, loadCards, loadReviews, appendReview, type Review } from "../src/store.ts";
 import { queue, statusOf, DAILY_CAP } from "../src/schedule.ts";
@@ -178,6 +179,13 @@ describe("expr", () => {
     expect(compile("1 + 2 * x ^ 2")(3)).toBe(19);
     expect(compile("-x ^ 2")(3)).toBe(-9);
     expect(compile("max(x, 10) / 2")(4)).toBe(5);
+  });
+  it("reads a second variable k and has trig for drawings", () => {
+    expect(compile("x * k")(3, 4)).toBe(12);
+    expect(compile("k")(1)).toBe(0);
+    expect(compile("cos(pi)")(0)).toBe(-1);
+    expect(compile("sin(pi / 2) * x")(5)).toBe(5);
+    expect(() => compile("y + 1")).toThrow(/unknown name/);
   });
 });
 
@@ -361,4 +369,76 @@ describe("cards prompt field notes", () => {
     expect(out).toMatch(/answer: int≥0/);
     expect(out).toMatch(/value: num>0/);
   }, 60_000);
+});
+
+const NEW_BEATS: Record<string, any> = {
+  Plot: { title: "Balance over time", x: { label: "Years", min: 0, max: 40, format: "int" }, format: "money", lines: [{ label: "Compounding", expr: "10000 * (1 + k) ^ x", accent: true }, { label: "Flat", expr: "10000 + 10000 * k * x" }], model: { label: "Triples in 30", expr: "10000 + 20000 * x / 30" }, param: { label: "Rate", min: 0.01, max: 0.1, step: 0.01, initial: 0.07, format: "percent" } },
+  Matrix: { prompt: "Which does a model read, and which runs by itself?", rows: ["Skill", "Script", "CLI"], cols: ["A model reads it", "Runs on its own"], cells: [[true, false], [false, true], [false, true]], explain: "A skill is instructions a model reads; scripts and CLIs are programs that run." },
+  Delta: { title: "What the plan adds", format: "money", before: { label: "Today", value: 8_000_000 }, after: { label: "With the plan", value: 9_000_000 }, change: "Value created", model: { label: "What you counted", value: 9_000_000 } },
+  Scene: { title: "Earth's tilt through the year", param: { label: "Month", min: 0, max: 12, step: 0.5, initial: 0, format: "fixed1" }, shapes: [{ kind: "circle", x: "50", y: "30", r: "35", ry: "20", tone: "muted", dashed: true }, { kind: "circle", x: "50", y: "30", r: "6", fill: true, tone: "accent", text: "Sun" }, { kind: "circle", x: "50 + 35 * cos(x * pi / 6)", y: "30 + 20 * sin(x * pi / 6)", r: "3", fill: true }, { kind: "line", x: "50 + 35 * cos(x * pi / 6) - 3", y: "30 + 20 * sin(x * pi / 6) - 5", x2: "50 + 35 * cos(x * pi / 6) + 3", y2: "30 + 20 * sin(x * pi / 6) + 5", arrow: true }, { kind: "label", x: "50", y: "56", text: "Orbit, nearly a circle", tone: "muted" }] },
+  Loop: { title: "What a dismiss click does", nodes: [{ id: "show", label: "Show flag" }, { id: "dismiss", label: "Dismiss" }, { id: "learn", label: "Learns" }], edges: [{ from: "show", to: "dismiss", label: "user acts" }, { from: "dismiss", to: "learn", label: "signal", sign: "+" }, { from: "learn", to: "show", label: "fewer flags", sign: "-" }], model: { edges: [{ from: "show", to: "dismiss", label: "user acts" }] } },
+  Dots: { title: "1,000 people tested", total: 1000, groups: [{ label: "Sick, test positive", count: 9, accent: true }, { label: "Healthy, test positive", count: 50 }], model: { label: "You expected", count: 50 } },
+  Trace: { title: "Copy or reference?", code: "a = [1, 2]\nb = a\nb.append(3)\nprint(a)", steps: [{ line: 1, vars: [{ name: "a", value: "[1, 2]" }] }, { line: 2, vars: [{ name: "a", value: "[1, 2]" }, { name: "b", value: "same list as a" }] }, { line: 3, vars: [{ name: "a", value: "[1, 2, 3]" }, { name: "b", value: "same list as a" }], note: "One list, two names" }] },
+};
+const withBeat = (type: string, props: any) => { const c = example(); c.spec.elements.scrubber = { type, props }; return c; };
+
+describe("new primitives", () => {
+  for (const [type, props] of Object.entries(NEW_BEATS)) {
+    it(`accepts a valid ${type}`, () => expect(errorsOf(withBeat(type, props))).toEqual([]));
+  }
+  const broken = (type: string, f: (p: any) => void) => { const p = structuredClone(NEW_BEATS[type]); f(p); return errorsOf(withBeat(type, p)).join("\n"); };
+  it("rejects each primitive's cross-field mistakes", () => {
+    expect(broken("Plot", (p) => { p.lines[0].expr = "1 / (x - 20)"; })).toMatch(/not finite/);
+    expect(broken("Plot", (p) => { p.x = { label: "x", min: 0, max: 12 }; p.lines[0].expr = "1 / (x - 1)"; })).toMatch(/not finite/);
+    expect(broken("Delta", (p) => { p.model.value = -5; })).toMatch(/model value must not be negative/);
+    expect(broken("Matrix", (p) => { p.cells[1] = [true]; })).toMatch(/cells\[1\] needs one value per column/);
+    expect(broken("Delta", (p) => { p.after.value = p.before.value; })).toMatch(/no change/);
+    expect(broken("Scene", (p) => { delete p.shapes[1].r; })).toMatch(/shape 1 \(circle\) needs r/);
+    expect(broken("Scene", (p) => { p.shapes[2].x = "1 / (x - 6)"; })).toMatch(/not finite/);
+    expect(broken("Loop", (p) => { p.edges.pop(); })).toMatch(/close a loop/);
+    expect(broken("Dots", (p) => { p.groups[0].count = 990; })).toMatch(/more than total/);
+    expect(broken("Trace", (p) => { p.steps[0].line = 9; })).toMatch(/code has 4/);
+  });
+});
+
+describe("loop layout", () => {
+  const overlap = (a: any, b: any) => a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
+  let seed = 7;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const word = (max: number) => {
+    const pool = rand() < 0.25 ? "売上が増えるとマーケティング予算も増える" : rand() < 0.5 ? "WWMMAABBCCDDEEFFGGHH" : "abcdefghijklmnopqrstuvwxyz ";
+    return pool.repeat(2).slice(0, 1 + Math.floor(rand() * max));
+  };
+  it("never overlaps labels with labels or nodes, and stays inside the drawing", () => {
+    for (let c = 0; c < 500; c++) {
+      const n = 2 + Math.floor(rand() * 5);
+      const nodes = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, label: c === 0 && i < 2 ? ["利用者の行動が変わる", "市場全体の需要が増えていく"][i]! : word(14) }));
+      const edges: { from: string; to: string; label: string; sign?: string }[] = nodes.map((nd, i) => ({ from: nd.id, to: nodes[(i + 1) % n]!.id, label: word(18), sign: rand() < 0.5 ? "+" : undefined }));
+      for (let i = 0; i < n; i++) if (rand() < 0.3 && n > 2) edges.push({ from: nodes[(i + 1) % n]!.id, to: nodes[i]!.id, label: word(18), sign: "-" });
+      const dedup = edges.filter((e, i) => edges.findIndex((x) => x.from === e.from && x.to === e.to) === i).slice(0, 8);
+      const l = layoutLoop(nodes, dedup);
+      const labels = l.edges.map((e) => e.label);
+      const where = JSON.stringify({ nodes, edges: dedup });
+      labels.forEach((a, i) => {
+        expect(a.x, where).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.w, where).toBeLessThanOrEqual(l.width);
+        expect(a.y, where).toBeGreaterThanOrEqual(0);
+        expect(a.y + a.h, where).toBeLessThanOrEqual(l.height);
+        labels.forEach((b, j) => { if (j > i) expect(overlap(a, b), `labels ${i},${j} ${where}`).toBe(false); });
+        l.nodes.forEach((nd) => expect(overlap(a, nd.box), `label ${i} on ${nd.id} ${where}`).toBe(false));
+      });
+      l.nodes.forEach((a, i) => {
+        expect(a.box.x, where).toBeGreaterThanOrEqual(0);
+        expect(a.box.x + a.box.w, where).toBeLessThanOrEqual(l.width);
+        l.nodes.forEach((b, j) => { if (j > i) expect(overlap(a.box, b.box), `nodes ${a.id},${b.id} ${where}`).toBe(false); });
+      });
+      const center = new Map(l.nodes.map((nd) => [nd.id, { x: nd.box.x + nd.box.w / 2, y: nd.box.y + nd.box.h / 2 }]));
+      const dist = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y);
+      l.edges.forEach((e) => {
+        const target = center.get(e.edge.to)!, source = center.get(e.edge.from)!;
+        expect(dist(e.end, target) < dist(e.start, target), `arrow ${e.edge.from}>${e.edge.to} points away ${where}`).toBe(true);
+        expect(dist(e.start, source) < dist(e.end, source), `arrow ${e.edge.from}>${e.edge.to} starts wrong ${where}`).toBe(true);
+      });
+    }
+  });
 });

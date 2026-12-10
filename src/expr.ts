@@ -1,9 +1,9 @@
-// A tiny arithmetic language for Scrubber rows. Specs are data, never code:
-// numbers, the variable x, + - * / ^, parentheses, and a fixed function set.
+// A tiny arithmetic language for card formulas. Specs are data, never code:
+// numbers, the variables x and k, the constant pi, + - * / ^, parentheses, and a fixed function set.
 const FUNCS: Record<string, (...a: number[]) => number> = {
   min: Math.min, max: Math.max, abs: Math.abs, sqrt: Math.sqrt, log: Math.log,
   log2: Math.log2, log10: Math.log10, exp: Math.exp, round: Math.round,
-  floor: Math.floor, ceil: Math.ceil,
+  floor: Math.floor, ceil: Math.ceil, sin: Math.sin, cos: Math.cos, tan: Math.tan,
 };
 
 type Tok = { k: "num"; v: number } | { k: "id"; v: string } | { k: "op"; v: string };
@@ -24,7 +24,10 @@ function lex(src: string): Tok[] {
   return out;
 }
 
-export type Expr = (x: number) => number;
+export type Expr = (x: number, k?: number) => number;
+
+export const PLOT_SAMPLES = 97;
+export const plotXs = (min: number, max: number) => Array.from({ length: PLOT_SAMPLES }, (_, i) => min + ((max - min) * i) / (PLOT_SAMPLES - 1));
 
 export function compile(src: string): Expr {
   const t = lex(src);
@@ -40,7 +43,7 @@ export function compile(src: string): Expr {
     let l = term();
     for (let tok = peek(); tok?.k === "op" && (tok.v === "+" || tok.v === "-"); tok = peek()) {
       p++; const r = term(); const a = l;
-      l = tok.v === "+" ? (x) => a(x) + r(x) : (x) => a(x) - r(x);
+      l = tok.v === "+" ? (x, k) => a(x, k) + r(x, k) : (x, k) => a(x, k) - r(x, k);
     }
     return l;
   };
@@ -48,16 +51,16 @@ export function compile(src: string): Expr {
     let l = unary();
     for (let tok = peek(); tok?.k === "op" && (tok.v === "*" || tok.v === "/"); tok = peek()) {
       p++; const r = unary(); const a = l;
-      l = tok.v === "*" ? (x) => a(x) * r(x) : (x) => a(x) / r(x);
+      l = tok.v === "*" ? (x, k) => a(x, k) * r(x, k) : (x, k) => a(x, k) / r(x, k);
     }
     return l;
   };
   const unary = (): Expr => {
     const tok = peek();
-    if (tok?.k === "op" && tok.v === "-") { p++; const u = unary(); return (x) => -u(x); }
+    if (tok?.k === "op" && tok.v === "-") { p++; const u = unary(); return (x, k) => -u(x, k); }
     const base = atom();
     const nxt = peek();
-    if (nxt?.k === "op" && nxt.v === "^") { p++; const e = unary(); return (x) => base(x) ** e(x); }
+    if (nxt?.k === "op" && nxt.v === "^") { p++; const e = unary(); return (x, k) => base(x, k) ** e(x, k); }
     return base;
   };
   const atom = (): Expr => {
@@ -66,13 +69,15 @@ export function compile(src: string): Expr {
     if (tok.k === "num") { const v = tok.v; return () => v; }
     if (tok.k === "id") {
       if (tok.v === "x") return (x) => x;
+      if (tok.v === "k") return (_x, k = 0) => k;
+      if (tok.v === "pi") return () => Math.PI;
       const fn = FUNCS[tok.v];
       if (!fn) throw new Error(`unknown name "${tok.v}"`);
       eat("(");
       const args: Expr[] = [expr()];
       while (peek()?.k === "op" && peek()!.v === ",") { p++; args.push(expr()); }
       eat(")");
-      return (x) => fn(...args.map((a) => a(x)));
+      return (x, k) => fn(...args.map((a) => a(x, k)));
     }
     if (tok.v === "(") { const e = expr(); eat(")"); return e; }
     throw new Error(`unexpected "${tok.v}"`);

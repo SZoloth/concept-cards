@@ -1,5 +1,7 @@
 # concept-cards
 
+![concept-cards: the ideas you get wrong, turned into cards that come back](https://raw.githubusercontent.com/SZoloth/concept-cards/main/docs/launch.png)
+
 concept-cards is an agent skill and local app. When your tutoring agent catches an idea you have wrong, it turns that idea into a short interactive card and brings the card back days later to check that the right idea stuck.
 
 It is a companion to Jane Street's [socratic-tutor](https://github.com/janestreet/agent_skills) skill and works without changing it. It runs on your machine: cards are JSON files in a local folder, and they open in a web app served from `127.0.0.1:4517`.

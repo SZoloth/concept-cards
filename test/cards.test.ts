@@ -284,7 +284,10 @@ describe("release", () => {
 
 describe("server", () => {
   it("logs which misconception a wrong answer came from", async () => {
-    const r = parseCard(example()); if (!r.ok) throw new Error();
+    const raw = example();
+    // "$&" and "$$" are replace() patterns; card text holding them must reach the page unchanged.
+    raw.spec.elements.claim.props.setup = "Costs $& and $$ and $' stay literal. </script><b>";
+    const r = parseCard(raw); if (!r.ok) throw new Error();
     writeCard(r.card, false);
     const server = serve(0);
     await new Promise((ok) => server.once("listening", ok));
@@ -305,7 +308,17 @@ describe("server", () => {
       request({ host: "127.0.0.1", port, path: "/api/state", headers: { host: "evil.example" } }, (r) => { r.resume(); ok(r.statusCode!); }).end());
     expect(rebound).toBe(403);
     const page = await fetch(`http://127.0.0.1:${port}/`);
-    if (page.status === 200) expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    if (page.status === 200) {
+      expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+      expect(page.headers.get("cache-control")).toBe("no-store");
+      // The first snapshot ships inside the page, with "<" escaped so card text can't end the script.
+      const html = await page.text();
+      const snap = /<script id="snap" type="application\/json">(.*?)<\/script>/s.exec(html)?.[1];
+      expect(snap).toBeDefined();
+      expect(snap).not.toContain("<");
+      const shipped = JSON.parse(snap!).cards.find((c: { id: string }) => c.id === r.card.id);
+      expect(shipped.spec.elements.claim.props.setup).toBe("Costs $& and $$ and $' stay literal. </script><b>");
+    }
     const dir = await fetch(`http://127.0.0.1:${port}/assets`);
     expect([200, 503]).toContain(dir.status); // a directory request must answer, not crash the server
     const twice = await fetch(`http://127.0.0.1:${port}/api/review`, {
@@ -327,4 +340,25 @@ describe("server", () => {
     expect(loadReviews()).toMatchObject([{ cardId: "compound-growth-multiplies", misconception: "triples-in-30" }]);
     expect(state.status["compound-growth-multiplies"].kind).toBe("scheduled");
   });
+});
+
+describe("cards prompt", () => {
+  // json-render's own prompt teaches $state, repeat and actions, which card.ts rejects; agents must never see it.
+  it("lists every component and none of json-render's state or action instructions", () => {
+    const out = execFileSync(join(__dirname, "../bin/cards"), ["prompt"], { env: process.env, encoding: "utf8" });
+    for (const c of ["Claim", "Split", "Flow", "Guess", "Scrubber", "Steps", "Order", "Reframe", "Code", "Choice"]) expect(out).toContain(`- ${c}: {`);
+    for (const bad of ["pushState", "$bindItem", "statePath", "INITIAL STATE", "blogs"]) expect(out).not.toContain(bad);
+  }, 60_000);
+});
+
+describe("cards prompt field notes", () => {
+  it("shows the agent the schema's field notes and text caps", () => {
+    const out = execFileSync(join(__dirname, "../bin/cards"), ["prompt"], { env: process.env, encoding: "utf8" });
+    expect(out).toContain("0.25 → 25%");
+    expect(out).toContain("sqrt");
+    expect(out).toContain("quote: str≤280");
+    // Numbers carry the validator's own bounds, so the agent doesn't write a value card.ts rejects.
+    expect(out).toMatch(/answer: int≥0/);
+    expect(out).toMatch(/value: num>0/);
+  }, 60_000);
 });

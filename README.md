@@ -4,17 +4,19 @@ concept-cards is an agent skill and local app. When your tutoring agent catches 
 
 It is a companion to Jane Street's [socratic-tutor](https://github.com/janestreet/agent_skills) skill and works without changing it. It runs on your machine: cards are JSON files in a local folder, and they open in a web app served from `127.0.0.1:4517`.
 
-![A concept card, one screen at a time](docs/demo.gif)
+![A concept card, one screen at a time](https://raw.githubusercontent.com/SZoloth/concept-cards/main/docs/demo.gif)
 
 ## What a card does
 
 A card targets one belief, such as "summer happens because Earth is closer to the sun". It plays one screen at a time:
 
 1. Your own words, quoted.
-2. Your belief drawn as a picture (a bar, a flow map), which you flip to see what actually happens.
+2. Your belief drawn as a picture (columns, a flow map), which you flip to see what actually happens.
 3. A guess or prediction you commit to before the answer appears.
 4. The right idea, said once.
 5. A check question in a new situation. Each wrong answer names the belief behind it, so a miss tells you which wrong idea is still there.
+
+Everything works from the keyboard: Enter moves on, 1 to 4 answers, m flips the picture, and ? lists the rest.
 
 Cards come back on a spaced-review schedule ([FSRS](https://github.com/open-spaced-repetition/ts-fsrs)), at most five a day. Reviews rotate through the check question and up to three other versions of it, so the same question doesn't come back every review.
 

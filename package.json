@@ -1,6 +1,6 @@
 {
   "name": "concept-cards",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Interactive concept cards for the wrong mental models a tutoring agent finds, with spaced review. A companion to the socratic-tutor agent skill.",
   "license": "MIT",
   "type": "module",
@@ -30,7 +30,6 @@
     "dist",
     "skills",
     "examples",
-    "docs/demo.gif",
     "README.md",
     "LICENSE"
   ],
@@ -55,6 +54,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "esbuild": "0.28.2",
+    "preact": "^11.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",

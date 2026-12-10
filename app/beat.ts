@@ -1,10 +1,10 @@
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import type { Card } from "../src/card.ts";
 
 export type Mode = "learn" | "review";
 export type Answer = { optionIndex: number; correct: boolean; misconception: string | null };
-// active: this beat is the one on screen, so it may listen to the keyboard. Stacked and hidden beats are not.
-export type BeatCtx = { card: Card; mode: Mode; ready: (done: boolean) => void; onAnswer: (a: Answer) => void; active: boolean };
+export type Action = { label: string; run: () => void } | { hint: string } | null;
+export type BeatCtx = { card: Card; mode: Mode; ready: (done: boolean) => void; action: (a: Action) => void; onAnswer: (a: Answer) => void; active: boolean };
 
 export const BeatContext = createContext<BeatCtx | null>(null);
 export const useBeat = () => {
@@ -12,7 +12,23 @@ export const useBeat = () => {
   if (!c) throw new Error("beats render inside a BeatContext");
   return c;
 };
-// Beats with nothing to do are ready the moment they show.
+export function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  ref.current = value;
+  return ref;
+}
+
+export function useAction(next: { label: string; run: () => void } | { hint: string } | null) {
+  const { action } = useBeat();
+  const run = useLatest(next && "run" in next ? next.run : null);
+  const key = next ? ("run" in next ? `run:${next.label}` : `hint:${next.hint}`) : null;
+  useEffect(() => {
+    if (!next) action(null);
+    else action("run" in next ? { label: next.label, run: () => run.current?.() } : { hint: next.hint });
+    return () => action(null);
+  }, [action, key, run]);
+}
+
 export const useReadyNow = () => {
   const { ready } = useBeat();
   useEffect(() => ready(true), [ready]);

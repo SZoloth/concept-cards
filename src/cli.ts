@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseCard } from "./card.ts";
-import { catalog } from "./catalog.ts";
+import { reference } from "./catalog.ts";
 import { loadCards, loadReviews, writeCard, root } from "./store.ts";
 import { queue, statusOf, DAILY_CAP } from "./schedule.ts";
 import { serve, codeVersion } from "./server.ts";
@@ -260,9 +260,7 @@ Pick primitives by the shape of the idea:
 Validate before adding: \`cards validate card.json\`, then \`cards add card.json\`.
 Reference card (read it first): ${join(here, "../examples/compound-growth-multiplies.json")}
 `);
-  const full = catalog.prompt();
-  const start = full.indexOf("AVAILABLE COMPONENTS");
-  console.log(full.slice(start, full.indexOf("AVAILABLE ACTIONS", start)).trim());
+  console.log(reference());
   console.log(`\nSpec shape: { "root": "card", "elements": { "card": { "type": "Beats", "props": {}, "children": ["claim", "...", "check"] }, "claim": { "type": "Claim", "props": {...} }, ... } }
 Every prop is a literal value: no $state, $bindState, repeat, visible or on.`);
 }

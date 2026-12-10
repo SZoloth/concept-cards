@@ -4,7 +4,9 @@ Turns a misconception into an interactive card with a quiz, shown in a Rex pane 
 
 - `skills/concept-cards/` is the agent skill (symlinked to `~/.agents/skills/concept-cards`). `skills/concept-cards/detector.md` is the detection rubric.
 - `src/` is the core: `card.ts` parses and validates card files (the only trust boundary), `catalog.ts` is the json-render component catalog, `store.ts` is the file store, `schedule.ts` replays `reviews.jsonl` through FSRS, `server.ts` serves the app and the review endpoint, `cli.ts` is `cards`.
-- `app/` is the React app. Components live in `app/registry.tsx` and use only the semantic color tokens in `app/styles.css`.
+- `app/` is the React app, built against Preact (`preact/compat` aliases in `vite.config.ts`; 57 KB of JS, down from 417 KB). It does not import json-render or zod at runtime: `card.ts` already validated every card, and `app/registry.tsx` maps each beat type to a component with props typed from the catalog. Components use only the semantic color tokens in `app/styles.css`.
+- The server writes the first `/api/state` snapshot into the page (`<script id="snap">`), so the deck paints without a fetch.
+- `cards prompt` prints `reference()` from `src/catalog.ts`: compact signatures with text caps plus every zod `.describe()` as a field note. Don't hand-edit prop docs into the guide; put them on the schema.
 - Data: `~/.local/share/concept-cards/` (`cards/*.json`, `reviews.jsonl`). Override with `CONCEPT_CARDS_DIR`; port with `CONCEPT_CARDS_PORT` (default 4517).
 
 Rules:
@@ -26,8 +28,11 @@ A card is 4-7 beats, one per screen (Sam chose this over a single scrolling card
 - Belief first, then reality: Split and Flow open on "Your model" (the learner's belief drawn) and flip to "What happens".
 - Commit before reveal: Guess, predict Choices, Split's ask and Order gate Continue until the learner acts.
 - Color: pass-through quantities are neutral greys, the part that matters is the accent, ok/miss only for feedback.
-- Type is fluid (`--text-*` clamps in `app/styles.css`), reaching full size (headline 23px/600, body 15px) by ~440px; gutters use `--gutter`. Panes go as narrow as 162px. Flow maps keep a 300px floor and scroll sideways below it. Motion: beats rise 200ms ease-out; quantities animate 500ms; flow dots move at a steady 1.8s; count-ups 700ms; all respect reduced motion.
+- Look (direction C "Quiet", Sam 2026-12-09, with A's motion and B's keys): no header bar; a 3px progress line is the only fixed chrome. The drawing is the page: Split draws equal-width columns whose heights compare the parts (one encoding only: width and height together overstate the big part); Claim and Reframe sit large and centered. Options and lists are hairline rows, not boxes. Every next act lives in one floating pill at the bottom: a beat registers its act with `useAction` ("Lock in my guess", "See what happens", or a hint like "Pick an answer"), and the pill becomes Continue once the beat is done.
+- Type is fluid (`--text-*` clamps in `app/styles.css`): quote 32px, headline 27px/600, numbers up to 60px, body 16px, full size by ~480px; gutters use `--gutter`. Panes go as narrow as 162px. Flow maps keep a 300px floor and scroll sideways below it.
+- Motion: beats and screens move like cards in a stack (View Transitions, 380ms `--ease-drawer`, direction-aware); presses scale to 0.97; a wrong pick shakes 320ms; quantities animate 500ms; flow dots move at a steady 1.8s; count-ups 700ms; all respect reduced motion.
+- Keys: `?` lists them. Deck: j/k, Enter begins the queue (due reviews first, then new cards), r reviews. Card: Enter/Space continue or run the beat's act, ←/⌫ back, → next, 1-4 answer, m flips the model, arrows move the focused slider, Esc to the deck. After a card, the pill offers the next one.
 - Role next to socratic-tutor: cards teach the full correction and open mid-session, alongside the tutor (Sam weighed making them a recall-first study aid behind the tutor and kept them as is, 2026-12-09). Don't re-raise the overlap unless he does.
 - The deck groups cards by `topic` (the tutoring session's topic, Sam's ask 2026-12-09), most recent topic first. `domain` is legacy and no longer shown.
-- Due cards: a highlighted panel at the top of the deck, and socratic-tutor reviews them at the start of each session. No reminder hook (Sam, 2026-12-09). No "sure or guessed?" tap after a right answer either: it would add a tap to every review; revisit only if reviews feel too easy.
+- Due cards: their own "Due" group at the top of the deck, and socratic-tutor reviews them at the start of each session. No reminder hook (Sam, 2026-12-09). No "sure or guessed?" tap after a right answer either: it would add a tap to every review; revisit only if reviews feel too easy.
 - Review a card's design at `#/card/<id>/all`; `evals/render.sh <dir>` screenshots every card at 162, 440 and 900px (162 is a zoomed Rex pane) and flags overflow or page errors.

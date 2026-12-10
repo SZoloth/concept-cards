@@ -31,8 +31,12 @@ export function snapshot(now = new Date()) {
 }
 export type Snapshot = ReturnType<typeof snapshot>;
 
-// The app must not be framed by another site, which could disguise an answer button as its own.
-const HTML_HEADERS = { "content-type": "text/html", "cache-control": "no-cache", "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY" };
+// "<" is escaped so card text can never close the script tag.
+const page = (html: string) =>
+  // A replacer function, not a string: card text can hold "$&" or "$$", which a replacement string would expand.
+  html.replace('<div id="root"></div>', () => `<div id="root"></div><script id="snap" type="application/json">${JSON.stringify(snapshot()).replace(/</g, "\\u003c")}</script>`);
+
+const HTML_HEADERS = { "content-type": "text/html", "cache-control": "no-store", "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY" };
 const json = (res: ServerResponse, code: number, body: unknown) => {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
@@ -121,12 +125,12 @@ export function serve(port: number) {
     const file = join(dist, url.pathname);
     if (!file.startsWith(dist + sep) || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
       res.writeHead(200, HTML_HEADERS);
-      return res.end(readFileSync(join(dist, "index.html")));
+      return res.end(page(readFileSync(index, "utf8")));
     }
     const immutable = url.pathname.startsWith("/assets/");
     const type = MIME[extname(file)] ?? "application/octet-stream";
-    res.writeHead(200, { ...(type === "text/html" ? HTML_HEADERS : { "content-type": type }), "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache" });
-    res.end(readFileSync(file));
+    res.writeHead(200, { ...(type === "text/html" ? HTML_HEADERS : { "content-type": type }), "cache-control": immutable ? "public, max-age=31536000, immutable" : type === "text/html" ? "no-store" : "no-cache" });
+    res.end(type === "text/html" ? page(readFileSync(file, "utf8")) : readFileSync(file));
   }
 
   server.listen(port, "127.0.0.1");

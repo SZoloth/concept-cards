@@ -16,8 +16,7 @@ export const choiceOption = z.object({
   why: t(200).describe("shown after the pick"),
 });
 
-export const catalog = defineCatalog(schema, {
-  components: {
+export const components = {
     Beats: {
       props: z.object({}),
       description: "Root. Its children are the beats, shown one per screen in order. 4-7 beats. First a Claim, last a Choice with role \"check\".",
@@ -45,7 +44,7 @@ export const catalog = defineCatalog(schema, {
           .optional()
           .describe("tap-the-bar question; answer is the part index"),
       }),
-      description: "A whole broken into parts, drawn as one bar. Use when the idea is about where a total goes, what share is what, or which part counts. Values are exprs of x when there's a param.",
+      description: "A whole broken into parts, drawn as equal-width columns whose heights compare the parts. Use when the idea is about where a total goes, what share is what, or which part counts. Values are exprs of x when there's a param.",
     },
     Flow: {
       props: z.object({
@@ -117,6 +116,33 @@ export const catalog = defineCatalog(schema, {
       description:
         "Multiple choice. role \"predict\": a guess before the reveal, mid-card. role \"check\": the retrieval test, exactly one, last; tests the idea in a NEW case and every wrong option names a misconception. Exactly one correct option.",
     },
-  },
-  actions: {},
-});
+};
+
+export const catalog = defineCatalog(schema, { components, actions: {} });
+
+type JS = { type?: string; properties?: Record<string, JS>; required?: string[]; items?: JS; enum?: string[]; maxLength?: number; minimum?: number; exclusiveMinimum?: number; maximum?: number; minItems?: number; maxItems?: number; description?: string; anyOf?: JS[] };
+export function reference(): string {
+  const notes = new Map<string, string[]>();
+  const ty = (s: JS, path: string): string => {
+    if (s.anyOf) s = s.anyOf.find((x) => x.type !== "null") ?? s;
+    if (s.description) notes.set(s.description, [...(notes.get(s.description) ?? []), path]);
+    if (s.enum) return s.enum.join("|");
+    if (s.type === "string") return s.maxLength ? `str≤${s.maxLength}` : "str";
+    if (s.type === "number" || s.type === "integer") {
+      const base = s.type === "integer" ? "int" : "num";
+      const lo = s.exclusiveMinimum !== undefined ? `>${s.exclusiveMinimum}` : s.minimum !== undefined && s.minimum > Number.MIN_SAFE_INTEGER ? `≥${s.minimum}` : "";
+      const hi = s.maximum !== undefined && s.maximum < Number.MAX_SAFE_INTEGER ? `≤${s.maximum}` : "";
+      return base + lo + hi;
+    }
+    if (s.type === "boolean") return "bool";
+    if (s.type === "array") return `[${ty(s.items!, path + "[]")}]${s.minItems !== undefined || s.maxItems !== undefined ? `{${s.minItems ?? 0},${s.maxItems ?? ""}}` : ""}`;
+    if (s.type === "object") {
+      const req = new Set(s.required ?? []);
+      return `{ ${Object.entries(s.properties ?? {}).map(([k, v]) => `${k}${req.has(k) ? "" : "?"}: ${ty(v, path ? `${path}.${k}` : k)}`).join(", ")} }`;
+    }
+    return "any";
+  };
+  const lines = Object.entries(components).map(([name, c]) => `- ${name}: ${ty(z.toJSONSchema(c.props, { io: "input" }) as JS, name)}\n  ${c.description}`);
+  const fieldNotes = [...notes].map(([d, paths]) => `- ${paths.length > 2 ? `${paths[0]} (and ${paths.length - 1} more)` : paths.join(", ")}: ${d}`);
+  return `## Components\n\n${lines.join("\n")}\n\n## Field notes\n\n${fieldNotes.join("\n")}`;
+}

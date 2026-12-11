@@ -32,7 +32,8 @@ function useBelief(has: boolean) {
 
 const Caption = ({ text, show = true }: { text?: string; show?: boolean }) => (text && show ? <p className="wrap-pretty rise mt-5 text-fg-2"><Inline text={text} /></p> : null);
 
-const W = 320, H = 190, PAD = { l: 8, r: 8, t: 14, b: 22 };
+// Axis labels sit in HTML under the drawing, so they stay readable however small the pane scales it.
+const W = 320, H = 176, PAD = { l: 8, r: 8, t: 14, b: 8 };
 
 export function Plot({ props }: { props: P<"Plot"> }) {
   const [real, setReal] = useBelief(!!props.model);
@@ -98,10 +99,11 @@ export function Plot({ props }: { props: P<"Plot"> }) {
           if (!Number.isFinite(f(cx, k))) return null;
           return <circle key={r.label} cx={sx(cx)} cy={sy(f(cx, k))} r={3.5} fill="var(--canvas)" stroke={i < shown.length && shown[i]!.accent ? "var(--accent)" : "var(--fg-2)"} strokeWidth={2} />;
         })}
-        <text x={PAD.l} y={H - 6} className="fill-fg-3 text-[10px]">{fmt(props.x.min, props.x.format)}</text>
-        <text x={W - PAD.r} y={H - 6} textAnchor="end" className="fill-fg-3 text-[10px]">{fmt(props.x.max, props.x.format)}</text>
-        <text x={W / 2} y={H - 6} textAnchor="middle" className="fill-fg-3 text-[10px]">{props.x.label} {fmt(cx, props.x.format)}</text>
       </svg>
+      <div className="tnum mt-1 px-[2.5%] text-[12px] text-fg-3 [overflow-wrap:anywhere]" aria-hidden>
+        <div className="flex flex-wrap justify-between gap-x-3"><span>{fmt(props.x.min, props.x.format)}</span><span className="ml-auto">{fmt(props.x.max, props.x.format)}</span></div>
+        <div className="mt-1 text-center">{props.x.label} <span className="text-fg-2">{fmt(cx, props.x.format)}</span></div>
+      </div>
       {props.param && <div className="mt-6"><Slider p={props.param} x={k} set={setK} autoFocus={real} /></div>}
       {!real && <p className="mt-5 text-fg-2">The dashed line is the picture in your head.</p>}
       <Caption text={props.caption} show={real} />

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { loadCards, loadReviews, appendReview, review, root } from "./store.ts";
 import { queue, statusOf } from "./schedule.ts";
+import { append, listSessions, loadEvents, state, answer as answerBody } from "./session.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "../dist");
@@ -20,6 +21,7 @@ const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javasc
 
 export function snapshot(now = new Date()) {
   const { cards, invalid } = loadCards();
+  const sessions = listSessions();
   const reviews = loadReviews();
   const q = queue(cards, reviews, now);
   return {
@@ -27,6 +29,7 @@ export function snapshot(now = new Date()) {
     invalid,
     status: Object.fromEntries(cards.map((c) => [c.id, statusOf(c.id, reviews)])),
     queue: { due: q.due.map((c) => c.id), overflow: q.overflow, fresh: q.fresh.map((c) => c.id), reviewedToday: q.reviewedToday },
+    sessions,
   };
 }
 export type Snapshot = ReturnType<typeof snapshot>;
@@ -41,6 +44,24 @@ const json = (res: ServerResponse, code: number, body: unknown) => {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
 };
+
+function readJson(req: IncomingMessage, res: ServerResponse, limit: number, then: (body: unknown) => void) {
+  if (!req.headers["content-type"]?.startsWith("application/json")) return json(res, 415, { ok: false, error: "send application/json" });
+  // Collect bytes and decode once: decoding chunk by chunk corrupts a character split across two chunks.
+  const chunks: Buffer[] = [];
+  let size = 0;
+  req.on("data", (d: Buffer) => {
+    size += d.length;
+    if (size > limit) { json(res, 413, { ok: false, error: "body too large" }); req.destroy(); return; }
+    chunks.push(d);
+  });
+  req.on("end", () => {
+    if (res.headersSent) return;
+    let parsed: unknown;
+    try { parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return json(res, 400, { ok: false, error: "not JSON" }); }
+    then(parsed);
+  });
+}
 
 export function serve(port: number) {
   mkdirSync(root(), { recursive: true });
@@ -82,19 +103,29 @@ export function serve(port: number) {
       req.on("close", () => clients.delete(res));
       return;
     }
-    if (url.pathname === "/api/review" && req.method === "POST") {
-      if (!req.headers["content-type"]?.startsWith("application/json")) return json(res, 415, { ok: false, error: "send application/json" });
-      let body = "";
-      req.on("data", (d) => {
-        body += d;
-        // A review is a few hundred bytes; stop a runaway body before it fills memory.
-        if (body.length > 16_384) { json(res, 413, { ok: false, error: "body too large" }); req.destroy(); }
+    const tutor = /^\/api\/tutor\/([a-z0-9-]+)(?:\/(answer|dispute))?$/.exec(url.pathname);
+    if (tutor && !tutor[2] && req.method === "GET") return json(res, 200, state(loadEvents(tutor[1]!)));
+    if (tutor?.[2] && req.method === "POST") {
+      // The learner's side of a session: an answer to the open turn, or a dispute of a level. Everything else is the tutor's, via the CLI.
+      return readJson(req, res, 65_536, (body: any) => {
+        const s = tutor[1]!;
+        if (!state(loadEvents(s)).topic) return json(res, 404, { ok: false, error: "no such session" });
+        try {
+          if (tutor[2] === "answer") append(s, { type: "answer", turn: String(body.turn ?? ""), answer: answerBody.parse(body.answer ?? {}), via: "pane" });
+          else append(s, { type: "dispute", skill: body.skill, level: body.level, reason: body.reason });
+          json(res, 200, { ok: true });
+        } catch (e) {
+          const msg = (e as Error).message;
+          json(res, /already answered/.test(msg) ? 409 : 400, { ok: false, error: msg.length > 400 ? msg.slice(0, 400) : msg });
+        }
       });
-      req.on("end", () => {
-        if (res.headersSent) return;
+    }
+    if (url.pathname === "/api/review" && req.method === "POST") {
+      // A review is a few hundred bytes; stop a runaway body before it fills memory.
+      return readJson(req, res, 16_384, (body) => {
         try {
           // The server owns the clock: a client can't backdate a review to bend the schedule.
-          const r = review.parse({ id: randomUUID(), ...JSON.parse(body), at: new Date().toISOString() });
+          const r = review.parse({ id: randomUUID(), ...(body as object), at: new Date().toISOString() });
           const reviews = loadReviews();
           if (reviews.some((x) => x.id === r.id)) return json(res, 200, { ok: true, duplicate: true });
           const card = loadCards().cards.find((c) => c.id === r.cardId);
@@ -115,7 +146,6 @@ export function serve(port: number) {
           json(res, 400, { ok: false, error: (e as Error).message });
         }
       });
-      return;
     }
     const index = join(dist, "index.html");
     if (!statSync(index, { throwIfNoEntry: false })?.isFile()) {

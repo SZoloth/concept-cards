@@ -1,7 +1,7 @@
 import { validateSpec, formatSpecIssues } from "@json-render/core";
 import { z } from "zod";
 import { catalog } from "./catalog.ts";
-import { compile, plotXs } from "./expr.ts";
+import { compile, plotXs, GUESS_START, guessScale, guessClose } from "./expr.ts";
 
 const slug = z.string().max(48).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "kebab-case slug");
 const httpUrl = z.string().url().refine((u) => /^https?:\/\//.test(u), "must be an http(s) URL");
@@ -174,91 +174,114 @@ function semanticErrors(card: Card, strict: boolean): string[] {
     if (hasExpression(p)) errors.push(`${at}: props must be literal values, not {"$state": ...}-style expressions`);
 
     if (e.type === "Choice") checkChoice(at, p);
-    if (e.type === "Split") {
-      const xs = checkParam(at, p.param, errors);
-      checkExprs(at, [...p.parts, ...(p.totals ?? [])], xs, errors);
-      if (p.model && p.model.part >= p.parts.length) errors.push(`${at}: model.part is out of range`);
-      if (p.ask && p.ask.answer >= p.parts.length) errors.push(`${at}: ask.answer is out of range`);
-      for (const part of p.parts) {
-        try { if (xs.some((x) => compile(part.expr)(x) < 0)) errors.push(`${at}: part "${part.label}" goes negative`); } catch {}
-      }
-    }
-    if (e.type === "Scrubber") checkExprs(at, p.rows, checkParam(at, p.param, errors), errors);
-    if (e.type === "Guess") {
-      if (!(p.min < p.max)) errors.push(`${at}: min must be below max`);
-      if (p.answer < p.min || p.answer > p.max) errors.push(`${at}: answer must be within min..max`);
-      if (p.scale === "log" && p.min <= 0) errors.push(`${at}: a log scale needs min above 0`);
-    }
-    if (e.type === "Flow") {
-      const nodes = new Set(p.nodes.map((n: any) => n.id));
-      if (nodes.size !== p.nodes.length) errors.push(`${at}: node ids must be unique`);
-      for (const ed of p.edges) {
-        if (!nodes.has(ed.from) || !nodes.has(ed.to)) errors.push(`${at}: edge ${ed.from}→${ed.to} names a missing node`);
-        if (ed.from === ed.to) errors.push(`${at}: edge ${ed.from}→${ed.to} loops to itself`);
-      }
-      const pairs = p.edges.map((ed: any) => `${ed.from}>${ed.to}`);
-      if (new Set(pairs).size !== pairs.length) errors.push(`${at}: two edges join the same pair of nodes; merge them`);
-      if (p.focus && !nodes.has(p.focus)) errors.push(`${at}: focus "${p.focus}" is not a node`);
-      if (strict && p.model && !p.model.edges?.length) errors.push(`${at}: model.edges must draw the belief (at least one edge)`);
-      if (strict) for (const ed of p.model?.edges ?? []) if (ed.label.length > 18) errors.push(`${at}: model edge label "${ed.label}" is over 18 characters`);
-      if (p.model?.focus && !nodes.has(p.model.focus)) errors.push(`${at}: model.focus "${p.model.focus}" is not a node`);
-      for (const ed of p.model?.edges ?? []) {
-        if (!nodes.has(ed.from) || !nodes.has(ed.to)) errors.push(`${at}: model edge ${ed.from}→${ed.to} names a missing node`);
-      }
-      if (cyclic(p.nodes.map((n: any) => n.id), p.edges)) errors.push(`${at}: edges must not form a cycle; the map reads left to right`);
-    }
-    if (e.type === "Plot") {
-      if (!(p.x.min < p.x.max)) errors.push(`${at}: x.min must be below x.max`);
-      const ks = checkParam(at, p.param, errors);
-      const xs = plotXs(p.x.min, p.x.max);
-      for (const l of [...p.lines, ...(p.model ? [p.model] : [])]) {
-        try {
-          const f = compile(l.expr);
-          if (ks.some((k) => xs.some((x) => !Number.isFinite(f(x, k))))) errors.push(`${at}: "${l.label}" is not finite somewhere on the plot`);
-        } catch (err) {
-          errors.push(`${at}: "${l.label}" expr: ${(err as Error).message}`);
-        }
-      }
-    }
-    if (e.type === "Matrix") {
-      if (p.cells.length !== p.rows.length) errors.push(`${at}: cells needs one row per entry in rows (${p.rows.length})`);
-      p.cells.forEach((r: boolean[], i: number) => { if (r.length !== p.cols.length) errors.push(`${at}: cells[${i}] needs one value per column (${p.cols.length})`); });
-    }
-    if (e.type === "Delta") {
-      if (p.before.value < 0 || p.after.value < 0) errors.push(`${at}: before and after must not be negative`);
-      if (p.model && p.model.value < 0) errors.push(`${at}: model value must not be negative`);
-      if (p.before.value === p.after.value) errors.push(`${at}: before and after are equal, so there is no change to show`);
-    }
-    if (e.type === "Scene") {
-      const xs = checkParam(at, p.param, errors);
-      p.shapes.forEach((sh: any, i: number) => {
-        const need = sh.kind === "circle" ? ["r"] : sh.kind === "line" ? ["x2", "y2"] : [];
-        for (const f of need) if (sh[f] === undefined) errors.push(`${at}: shape ${i} (${sh.kind}) needs ${f}`);
-        if (sh.kind === "label" && !sh.text) errors.push(`${at}: shape ${i} (label) needs text`);
-        const exprs = ["x", "y", "r", "ry", "x2", "y2"].filter((f) => sh[f] !== undefined).map((f) => ({ label: `shape ${i} ${f}`, expr: sh[f] }));
-        checkExprs(at, exprs, xs, errors);
-      });
-    }
-    if (e.type === "Loop") {
-      const nodes = new Set(p.nodes.map((n: any) => n.id));
-      if (nodes.size !== p.nodes.length) errors.push(`${at}: node ids must be unique`);
-      for (const ed of [...p.edges, ...(p.model?.edges ?? [])]) {
-        if (!nodes.has(ed.from) || !nodes.has(ed.to)) errors.push(`${at}: edge ${ed.from}→${ed.to} names a missing node`);
-        if (ed.from === ed.to) errors.push(`${at}: edge ${ed.from}→${ed.to} loops to itself`);
-      }
-      if (!cyclic(p.nodes.map((n: any) => n.id), p.edges)) errors.push(`${at}: the edges must close a loop; use Flow for a one-way map`);
-    }
-    if (e.type === "Dots") {
-      const sum = p.groups.reduce((a: number, g: any) => a + g.count, 0);
-      if (sum > p.total) errors.push(`${at}: group counts add up to ${sum}, more than total ${p.total}`);
-      if (p.model && p.model.count > p.total) errors.push(`${at}: model.count is more than total`);
-    }
-    if (e.type === "Trace") {
-      const lines = p.code.split("\n").length;
-      p.steps.forEach((st: any, i: number) => { if (st.line > lines) errors.push(`${at}: step ${i} points at line ${st.line}, but the code has ${lines}`); });
-    }
+    errors.push(...elementErrors(at, e.type, p, strict));
   }
   return errors;
+}
+
+// Cross-field rules for one screen, shared by cards and by the pictures a tutor turn shows.
+function elementErrors(at: string, type: string, p: any, strict: boolean): string[] {
+  const errors: string[] = [];
+  const e = { type };
+  if (e.type === "Split") {
+    const xs = checkParam(at, p.param, errors);
+    checkExprs(at, [...p.parts, ...(p.totals ?? [])], xs, errors);
+    if (p.model && p.model.part >= p.parts.length) errors.push(`${at}: model.part is out of range`);
+    if (p.ask && p.ask.answer >= p.parts.length) errors.push(`${at}: ask.answer is out of range`);
+    for (const part of p.parts) {
+      try { if (xs.some((x) => compile(part.expr)(x) < 0)) errors.push(`${at}: part "${part.label}" goes negative`); } catch {}
+    }
+  }
+  if (e.type === "Scrubber") checkExprs(at, p.rows, checkParam(at, p.param, errors), errors);
+  if (e.type === "Guess") {
+    if (!(p.min < p.max)) errors.push(`${at}: min must be below max`);
+    if (p.answer < p.min || p.answer > p.max) errors.push(`${at}: answer must be within min..max`);
+    if (p.scale === "log" && p.min <= 0) errors.push(`${at}: a log scale needs min above 0`);
+    else if (strict && p.min < p.max && p.answer >= p.min && p.answer <= p.max) {
+      const log = p.scale === "log";
+      if (guessClose(guessScale(p.min, p.max, log).fromT(GUESS_START), p.answer, p.min, p.max, log))
+        errors.push(`${at}: the slider starts on the answer (${Math.round(GUESS_START * 100)}% along min..max); move min or max`);
+    }
+  }
+  if (e.type === "Flow") {
+    const nodes = new Set(p.nodes.map((n: any) => n.id));
+    if (nodes.size !== p.nodes.length) errors.push(`${at}: node ids must be unique`);
+    for (const ed of p.edges) {
+      if (!nodes.has(ed.from) || !nodes.has(ed.to)) errors.push(`${at}: edge ${ed.from}→${ed.to} names a missing node`);
+      if (ed.from === ed.to) errors.push(`${at}: edge ${ed.from}→${ed.to} loops to itself`);
+    }
+    const pairs = p.edges.map((ed: any) => `${ed.from}>${ed.to}`);
+    if (new Set(pairs).size !== pairs.length) errors.push(`${at}: two edges join the same pair of nodes; merge them`);
+    if (p.focus && !nodes.has(p.focus)) errors.push(`${at}: focus "${p.focus}" is not a node`);
+    if (strict && p.model && !p.model.edges?.length) errors.push(`${at}: model.edges must draw the belief (at least one edge)`);
+    if (strict) for (const ed of p.model?.edges ?? []) if (ed.label.length > 18) errors.push(`${at}: model edge label "${ed.label}" is over 18 characters`);
+    if (p.model?.focus && !nodes.has(p.model.focus)) errors.push(`${at}: model.focus "${p.model.focus}" is not a node`);
+    for (const ed of p.model?.edges ?? []) {
+      if (!nodes.has(ed.from) || !nodes.has(ed.to)) errors.push(`${at}: model edge ${ed.from}→${ed.to} names a missing node`);
+    }
+    if (cyclic(p.nodes.map((n: any) => n.id), p.edges)) errors.push(`${at}: edges must not form a cycle; the map reads left to right`);
+  }
+  if (e.type === "Plot") {
+    if (!(p.x.min < p.x.max)) errors.push(`${at}: x.min must be below x.max`);
+    const ks = checkParam(at, p.param, errors);
+    const xs = plotXs(p.x.min, p.x.max);
+    for (const l of [...p.lines, ...(p.model ? [p.model] : [])]) {
+      try {
+        const f = compile(l.expr);
+        if (ks.some((k) => xs.some((x) => !Number.isFinite(f(x, k))))) errors.push(`${at}: "${l.label}" is not finite somewhere on the plot`);
+      } catch (err) {
+        errors.push(`${at}: "${l.label}" expr: ${(err as Error).message}`);
+      }
+    }
+  }
+  if (e.type === "Matrix") {
+    if (p.cells.length !== p.rows.length) errors.push(`${at}: cells needs one row per entry in rows (${p.rows.length})`);
+    p.cells.forEach((r: boolean[], i: number) => { if (r.length !== p.cols.length) errors.push(`${at}: cells[${i}] needs one value per column (${p.cols.length})`); });
+  }
+  if (e.type === "Delta") {
+    if (p.before.value < 0 || p.after.value < 0) errors.push(`${at}: before and after must not be negative`);
+    if (p.model && p.model.value < 0) errors.push(`${at}: model value must not be negative`);
+    if (p.before.value === p.after.value) errors.push(`${at}: before and after are equal, so there is no change to show`);
+  }
+  if (e.type === "Scene") {
+    const xs = checkParam(at, p.param, errors);
+    p.shapes.forEach((sh: any, i: number) => {
+      const need = sh.kind === "circle" ? ["r"] : sh.kind === "line" ? ["x2", "y2"] : [];
+      for (const f of need) if (sh[f] === undefined) errors.push(`${at}: shape ${i} (${sh.kind}) needs ${f}`);
+      if (sh.kind === "label" && !sh.text) errors.push(`${at}: shape ${i} (label) needs text`);
+      const exprs = ["x", "y", "r", "ry", "x2", "y2"].filter((f) => sh[f] !== undefined).map((f) => ({ label: `shape ${i} ${f}`, expr: sh[f] }));
+      checkExprs(at, exprs, xs, errors);
+    });
+  }
+  if (e.type === "Loop") {
+    const nodes = new Set(p.nodes.map((n: any) => n.id));
+    if (nodes.size !== p.nodes.length) errors.push(`${at}: node ids must be unique`);
+    for (const ed of [...p.edges, ...(p.model?.edges ?? [])]) {
+      if (!nodes.has(ed.from) || !nodes.has(ed.to)) errors.push(`${at}: edge ${ed.from}→${ed.to} names a missing node`);
+      if (ed.from === ed.to) errors.push(`${at}: edge ${ed.from}→${ed.to} loops to itself`);
+    }
+    if (!cyclic(p.nodes.map((n: any) => n.id), p.edges)) errors.push(`${at}: the edges must close a loop; use Flow for a one-way map`);
+  }
+  if (e.type === "Dots") {
+    const sum = p.groups.reduce((a: number, g: any) => a + g.count, 0);
+    if (sum > p.total) errors.push(`${at}: group counts add up to ${sum}, more than total ${p.total}`);
+    if (p.model && p.model.count > p.total) errors.push(`${at}: model.count is more than total`);
+  }
+  if (e.type === "Trace") {
+    const lines = p.code.split("\n").length;
+    p.steps.forEach((st: any, i: number) => { if (st.line > lines) errors.push(`${at}: step ${i} points at line ${st.line}, but the code has ${lines}`); });
+  }
+  return errors;
+}
+
+/** Validate one picture screen outside a card (a tutor turn's `show`). */
+export function beatErrors(type: string, props: unknown): string[] {
+  const def = (catalog.data.components as Record<string, { props: { safeParse: (v: unknown) => any } } | undefined>)[type];
+  if (!def) return [`unknown component "${type}"`];
+  const r = def.props.safeParse(props);
+  if (!r.success) return (r.error?.issues ?? []).map((i: { path: PropertyKey[]; message: string }) => `${type}.${i.path.map(String).join(".")}: ${i.message}`);
+  if (hasExpression(props)) return [`${type}: props must be literal values`];
+  return elementErrors(type, type, r.data, true);
 }
 
 function cyclic(ids: string[], edges: { from: string; to: string }[]): boolean {

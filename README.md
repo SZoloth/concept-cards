@@ -52,6 +52,19 @@ When you fail two checks on the same idea, the agent makes a card and opens it. 
 
 You can also ask directly: "make a card for this", "what's due?".
 
+### Tutor in the pane
+
+concept-cards can also be the whole interface for a socratic-tutor session. Ask for it by name:
+
+> Use socratic-tutor with concept-cards in the pane to teach me how HTTPS works.
+
+The agent stays the tutor and asks each question in the pane. The scenario's facts (sizes, speeds, limits) sit right above the answer box, and you answer in a text box or pick an option. A live skill map shows each subskill's level and what earned it. If you think a level is wrong, say so there, and the tutor probes that subskill next. The session is saved as a log, so a new conversation, or a different agent, resumes where you stopped.
+
+```sh
+cards tutor state                 # your tutoring sessions
+cards tutor open --topic "HTTPS"  # open one in the pane
+```
+
 ```sh
 cards open            # the deck, grouped by topic; due cards at the top
 cards due             # today's reviews
@@ -74,11 +87,11 @@ npx -y concept-cards open
 
 ## How cards are made
 
-The agent writes a card as JSON against a fixed set of screen types: Claim, Split (where a total goes), Flow (who sends what to whom), Guess, Scrubber, Steps, Order, Reframe, Code and Choice. The agent picks the screens and writes the content. It cannot write free-form UI, which keeps every card readable at a narrow pane width. `cards add` rejects a card that breaks the rules: every fact needs a source link, the check must test the belief that started the card, and formulas must work across the whole range of their slider.
+The agent writes a card as JSON against a fixed set of 16 screen types, from Claim, Split (where a total goes) and Flow (who sends what to whom) to Plot, Scene (a small drawing), Loop (a feedback cycle), Dots (counts for chance and risk) and Trace (stepping through code). The agent picks the screens and writes the content. It cannot write free-form UI, which keeps every card readable at a narrow pane width. `cards add` rejects a card that breaks the rules: every fact needs a source link, the check must test the belief that started the card, and formulas must work across the whole range of their slider.
 
 ## Your data
 
-Your data lives in `~/.local/share/concept-cards/` (set `CONCEPT_CARDS_DIR` to move it). The review log is append-only, and the schedule is recomputed from it.
+Your data lives in `~/.local/share/concept-cards/` (set `CONCEPT_CARDS_DIR` to move it). The review log is append-only, and the schedule is recomputed from it. Each tutoring session is an append-only log in `sessions/`, and the skill map is rebuilt from it the same way.
 
 ## Development
 

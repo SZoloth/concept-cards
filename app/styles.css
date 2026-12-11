@@ -135,3 +135,10 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px 
 @keyframes flow { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 .flow-dot { animation: flow 1.8s linear infinite; offset-rotate: 0deg; }
 @media (prefers-reduced-motion: reduce) { .flow-dot { animation: none; offset-distance: 50%; } }
+
+/* Tutor: a slow breath while the tutor thinks, and the parts that persist between turns stay put. */
+.breathe { animation: breathe 2400ms ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .breathe { animation: none; } }
+::view-transition-group(skillmap), ::view-transition-group(tutortop) { animation: none; }
+::view-transition-old(skillmap), ::view-transition-new(skillmap), ::view-transition-old(tutortop), ::view-transition-new(tutortop) { animation: none; }

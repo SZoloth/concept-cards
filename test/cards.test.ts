@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { mkdtempSync, readFileSync, appendFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, appendFileSync, writeFileSync, mkdirSync, existsSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { request } from "node:http";
 import { execFileSync } from "node:child_process";
@@ -10,6 +10,7 @@ import { compile } from "../src/expr.ts";
 import { writeCard, loadCards, loadReviews, appendReview, type Review } from "../src/store.ts";
 import { queue, statusOf, DAILY_CAP } from "../src/schedule.ts";
 import { serve } from "../src/server.ts";
+import { append, loadEvents, state, slug, renderMap, waitFor } from "../src/session.ts";
 
 const example = () => JSON.parse(readFileSync(join(__dirname, "../examples/compound-growth-multiplies.json"), "utf8"));
 const quiz = (c: any) => c.spec.elements.check.props;
@@ -49,6 +50,17 @@ describe("card validation", () => {
   it("caps text so a beat can't turn into an essay", () => {
     const c = example(); c.spec.elements.reframe.props.statement = "word ".repeat(60);
     expect(errorsOf(c).join()).toMatch(/reframe/);
+  });
+
+  it("rejects a Guess whose slider would open on the answer", () => {
+    const c = example();
+    c.spec.elements.guess.props = { question: "How many?", answer: 60, min: 0, max: 200, reveal: "60." };
+    expect(errorsOf(c).join()).toMatch(/slider starts on the answer/);
+    expect(parseCard(c, { strict: false }).ok).toBe(true);
+    c.spec.elements.guess.props = { question: "How many?", answer: 8, min: 1, max: 1000, scale: "log", reveal: "8." };
+    expect(errorsOf(c).join()).toMatch(/slider starts on the answer/);
+    c.spec.elements.guess.props.max = 1000000;
+    expect(errorsOf(c)).toEqual([]);
   });
 
   it("rejects a flow map that loops or points at a missing node", () => {
@@ -439,6 +451,157 @@ describe("loop layout", () => {
         expect(dist(e.end, target) < dist(e.start, target), `arrow ${e.edge.from}>${e.edge.to} points away ${where}`).toBe(true);
         expect(dist(e.start, source) < dist(e.end, source), `arrow ${e.edge.from}>${e.edge.to} starts wrong ${where}`).toBe(true);
       });
+    }
+  });
+});
+
+describe("tutor sessions", () => {
+  const T = "Robots 101";
+  const s = slug(T);
+  const start = (skills = [{ id: "legibility", label: "Legibility" }, { id: "trust", label: "Trust calibration" }]) => append(s, { type: "start", topic: T, target: 4, skills });
+  const ask = (turn: string, prompt: any = { kind: "text", question: "Why?" }) => append(s, { type: "ask", turn, prompt });
+
+  it("rebuilds the map, focus, givens and turns from the log alone", () => {
+    start();
+    append(s, { type: "level", skill: "legibility", level: 3, evidence: "named the arc direction unprompted" });
+    append(s, { type: "focus", skill: "trust" });
+    append(s, { type: "givens", items: [{ label: "Mass", value: "300 lb" }] });
+    ask("turn-0001");
+    append(s, { type: "answer", turn: "turn-0001", answer: { text: "they stop watching" }, via: "pane" });
+    const st = state(loadEvents(s));
+    expect(st.skills.map((k) => k.level)).toEqual([3, 0]);
+    expect(st.focus).toBe("trust");
+    expect(st.givens[0]!.value).toBe("300 lb");
+    expect(st.turns[0]!.answer?.text).toBe("they stop watching");
+    expect(st.open).toBeNull();
+    expect(renderMap(st)).toMatch(/Legibility\s+\[██████░░░░\]\s+3\/5/);
+    // Restructuring keeps the level of a subskill that keeps its id.
+    start([{ id: "legibility", label: "Legibility of motion" }, { id: "handoffs", label: "Autonomy handoffs" }]);
+    expect(state(loadEvents(s)).skills.map((k) => [k.id, k.level])).toEqual([["legibility", 3], ["handoffs", 0]]);
+  });
+
+  it("keeps one question open at a time, and the first answer wins", () => {
+    start();
+    ask("turn-0001");
+    expect(() => ask("turn-0002")).toThrow(/still waiting/);
+    append(s, { type: "answer", turn: "turn-0001", answer: { text: "a" }, via: "pane" });
+    expect(() => append(s, { type: "answer", turn: "turn-0001", answer: { text: "b" }, via: "terminal" })).toThrow(/already answered/);
+    expect(() => append(s, { type: "answer", turn: "nope-0001", answer: { text: "b" }, via: "pane" })).toThrow(/no turn/);
+    ask("turn-0002", { kind: "choice", question: "Which?", options: ["x", "y"] });
+    expect(() => append(s, { type: "answer", turn: "turn-0002", answer: { option: 5 }, via: "pane" })).toThrow(/out of range/);
+  });
+
+  it("takes only the answer a question asks for", () => {
+    start();
+    ask("turn-0001");
+    const answer = (a: any) => () => append(s, { type: "answer", turn: "turn-0001", answer: a, via: "pane" });
+    expect(answer({ option: 0 })).toThrow(/needs a text answer/);
+    expect(answer({ text: "   " })).toThrow(/needs a text answer/);
+    expect(answer({ text: "ok", value: 3 })).toThrow(/only text/);
+    answer({ text: "ok" })();
+    ask("turn-0002", { kind: "choice", question: "Which?", options: ["x", "y"], explain: true });
+    const pick = (a: any) => () => append(s, { type: "answer", turn: "turn-0002", answer: a, via: "pane" });
+    expect(pick({ text: "because" })).toThrow(/needs an option/);
+    expect(pick({ option: 1 })).toThrow(/asks why/);
+    pick({ option: 1, text: "because" })();
+    ask("turn-0003", { kind: "number", question: "How many?", min: 0, max: 10 });
+    expect(() => append(s, { type: "answer", turn: "turn-0003", answer: { option: 1 }, via: "pane" })).toThrow(/needs a value/);
+  });
+
+  it("reports log lines it can't read instead of dropping them silently", () => {
+    start();
+    appendFileSync(join(process.env.CONCEPT_CARDS_DIR!, "sessions", `${s}.jsonl`), '{"id":"x-0000001","at":"2026-12-10T00:00:00.000Z","type":"from-the-future"}\n{"torn');
+    expect(state(loadEvents(s)).skipped).toBe(2);
+    expect(state(loadEvents(s)).skills).toHaveLength(2);
+  });
+
+  it("speaks the agent's language at the command line: inline JSON in, the picked option's words out", () => {
+    const cli = (...a: string[]) => execFileSync(join(__dirname, "../bin/cards"), a, { env: process.env, encoding: "utf8" });
+    cli("tutor", "start", JSON.stringify({ topic: T, skills: [{ id: "trust", label: "Trust" }] }));
+    try { cli("tutor", "ask", "--topic", T, "--wait", "0", JSON.stringify({ kind: "choice", question: "Which?", options: ["calibrated", "maximal"] })); } catch (e) { expect((e as { status: number }).status).toBe(75); }
+    cli("tutor", "answer", "--topic", T, "--option", "1");
+    const out = JSON.parse(cli("tutor", "wait", "--topic", T));
+    expect(out).toMatchObject({ question: "Which?", picked: "calibrated", option: 1, via: "terminal" });
+    const st = JSON.parse(cli("tutor", "state", "--topic", T, "--json"));
+    expect(st.turns[0]).toMatchObject({ kind: "choice", options: ["calibrated", "maximal"], picked: "calibrated", option: 1 });
+    expect(st.turns[0].at).toBeTruthy();
+  }, 30_000); // six CLI processes
+
+  it("holds a learner's dispute open until the tutor sets that level again", () => {
+    start();
+    append(s, { type: "dispute", skill: "trust", level: 3, reason: "I explained misuse vs disuse already" });
+    expect(state(loadEvents(s)).skills[1]!.dispute?.level).toBe(3);
+    append(s, { type: "level", skill: "trust", level: 2, evidence: "probed: mixed up misuse and disuse" });
+    expect(state(loadEvents(s)).skills[1]!.dispute).toBeUndefined();
+    expect(() => append(s, { type: "dispute", skill: "nope", level: 3, reason: "x" })).toThrow(/no subskill/);
+  });
+
+  it("validates a turn's picture with the same rules as a card's screens", () => {
+    start();
+    const plot = (expr: string) => ({ kind: "text", question: "Read it", show: { type: "Plot", props: { title: "t", x: { label: "x", min: 0, max: 1 }, lines: [{ label: "l", expr }] } } });
+    expect(() => ask("turn-0001", plot("1/x"))).toThrow(/not finite/);
+    expect(() => ask("turn-0001", { kind: "text", question: "q", show: { type: "Guess", props: {} } })).toThrow(/show.type/);
+    ask("turn-0001", plot("x^2"));
+    expect(state(loadEvents(s)).open?.prompt.show?.type).toBe("Plot");
+  });
+
+  it("wakes a waiting tutor when the answer lands, and times out otherwise", async () => {
+    start();
+    ask("turn-0001");
+    expect(await waitFor(s, "turn-0001", 50, 10)).toBeNull();
+    setTimeout(() => append(s, { type: "answer", turn: "turn-0001", answer: { text: "late" }, via: "pane" }), 30);
+    expect((await waitFor(s, "turn-0001", 2000, 10))?.answer?.text).toBe("late");
+  });
+
+  it("won't let two topics that share a file name write to one session", () => {
+    append(slug("C"), { type: "start", topic: "C", target: 4, skills: [{ id: "pointers", label: "Pointers" }] }, { topic: "C" });
+    expect(slug("C++")).toBe(slug("C"));
+    expect(() => append(slug("C++"), { type: "focus", skill: "pointers" }, { topic: "C++" })).toThrow(/belongs to the topic "C"/);
+    expect(() => append(slug("C++"), { type: "start", topic: "C++", target: 4, skills: [{ id: "templates", label: "Templates" }] }, { topic: "C++" })).toThrow(/belongs/);
+    const cli = (...a: string[]) => { try { execFileSync(join(__dirname, "../bin/cards"), a, { env: process.env, encoding: "utf8", stdio: "pipe" }); return ""; } catch (e) { return String((e as { stderr: string }).stderr); } };
+    expect(cli("tutor", "state", "--topic", "C++", "--json")).toMatch(/belongs to the topic "C"/);
+    expect(cli("tutor", "state", "--topic", "C", "--json")).toBe("");
+  });
+
+  it("breaks a lock left by a crashed writer, and rejects a slider with one value", () => {
+    start();
+    const lock = join(process.env.CONCEPT_CARDS_DIR!, "sessions", `${s}.jsonl.lock`);
+    writeFileSync(lock, "");
+    utimesSync(lock, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    append(s, { type: "focus", skill: "trust" });
+    expect(existsSync(lock)).toBe(false);
+    expect(() => ask("turn-0001", { kind: "number", question: "How many?", min: 0, max: 1, step: 2 })).toThrow(/two values/);
+  });
+
+  it("takes the learner's answer and dispute from the pane, once", async () => {
+    start();
+    ask("turn-0001");
+    const server = serve(0);
+    await new Promise((ok) => server.once("listening", ok));
+    const port = (server.address() as { port: number }).port;
+    const post = (path: string, body: unknown, type = "application/json") => fetch(`http://127.0.0.1:${port}/api/tutor/${s}/${path}`, { method: "POST", headers: { "content-type": type }, body: JSON.stringify(body) });
+    try {
+      expect((await post("answer", { turn: "turn-0001", answer: { text: "from the pane" } }, "text/plain")).status).toBe(415);
+      // A character split across two network chunks must arrive whole.
+      const bytes = Buffer.from(JSON.stringify({ turn: "turn-0001", answer: { text: "café ✓ from the pane" } }));
+      const cut = bytes.indexOf(Buffer.from("é")) + 1;
+      const status = await new Promise<number>((ok) => {
+        const r = request({ host: "127.0.0.1", port, method: "POST", path: `/api/tutor/${s}/answer`, headers: { "content-type": "application/json", "content-length": bytes.length } }, (res) => { res.resume(); ok(res.statusCode!); });
+        r.write(bytes.subarray(0, cut));
+        setTimeout(() => r.end(bytes.subarray(cut)), 20);
+      });
+      expect(status).toBe(200);
+      expect((await post("answer", { turn: "turn-0001", answer: { text: "again" } })).status).toBe(409);
+      expect((await post("dispute", { skill: "trust", level: 9, reason: "x" })).status).toBe(400);
+      expect((await post("dispute", { skill: "trust", level: 3, reason: "I know this" })).status).toBe(200);
+      expect((await fetch(`http://127.0.0.1:${port}/api/tutor/nope/answer`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(404);
+      const st = await (await fetch(`http://127.0.0.1:${port}/api/tutor/${s}`)).json();
+      expect(st.turns[0].answer.text).toBe("café ✓ from the pane");
+      expect(st.turns[0].via).toBe("pane");
+      expect(st.skills[1].dispute.reason).toBe("I know this");
+      expect((await (await fetch(`http://127.0.0.1:${port}/api/state`)).json()).sessions[0].topic).toBe(T);
+    } finally {
+      server.close();
     }
   });
 });

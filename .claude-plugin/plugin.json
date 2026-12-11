@@ -1,7 +1,7 @@
 {
   "name": "concept-cards",
   "description": "Interactive concept cards for the wrong mental models a tutoring agent finds, with spaced review. A companion to the socratic-tutor skill.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "keywords": ["socratic-tutor", "learning", "spaced-repetition"]
 }

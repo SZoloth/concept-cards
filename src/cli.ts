@@ -7,6 +7,7 @@ import { reference } from "./catalog.ts";
 import { loadCards, loadReviews, writeCard, root } from "./store.ts";
 import { queue, statusOf, DAILY_CAP } from "./schedule.ts";
 import { serve, codeVersion } from "./server.ts";
+import { append, loadEvents, state, slug, renderMap, listSessions, waitFor, owned, LEVELS, type Turn } from "./session.ts";
 
 const PORT = Number(process.env.CONCEPT_CARDS_PORT ?? 4517);
 const self = fileURLToPath(import.meta.url);
@@ -19,7 +20,7 @@ const opt = (name: string) => {
   const i = rest.indexOf(`--${name}`);
   return i >= 0 ? rest[i + 1] : undefined;
 };
-const positional = rest.filter((a, i) => !a.startsWith("--") && !rest[i - 1]?.match(/^--(now|split|port)$/));
+const positional = rest.filter((a, i) => !a.startsWith("--") && !rest[i - 1]?.match(/^--(now|split|port|topic|wait|evidence|option|value)$/));
 const die = (msg: string, code = 1): never => {
   process.stderr.write(msg.endsWith("\n") ? msg : msg + "\n");
   process.exit(code);
@@ -180,7 +181,7 @@ async function up(): Promise<boolean> {
   }
 }
 
-async function open() {
+async function open(hashOverride?: string) {
   const dist = join(here, "../dist/index.html");
   const repo = join(here, "..");
   if (!existsSync(dist) && !fromSource) die(`the app is missing from this install (${dist}); reinstall concept-cards`);
@@ -203,9 +204,9 @@ async function open() {
     for (let i = 0; i < 40 && !(await up()); i++) await new Promise((r) => setTimeout(r, 100));
     if (!(await up())) die(`server did not start on port ${PORT}`);
   }
-  const id = positional[0];
+  const id = hashOverride ? undefined : positional[0];
   if (id && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) die(`"${id}" is not a card id`);
-  const url = `http://127.0.0.1:${PORT}/${id ? `#/card/${id}` : "#/"}`;
+  const url = `http://127.0.0.1:${PORT}/${hashOverride ?? (id ? `#/card/${id}` : "#/")}`;
   if (flag("print")) return console.log(url);
   console.log(url);
   // Inside a Rex terminal the deck opens in a split pane beside the conversation; elsewhere, the default browser.
@@ -272,8 +273,150 @@ Reference card (read it first): ${join(here, "../examples/compound-growth-multip
 Every prop is a literal value: no $state, $bindState, repeat, visible or on.`);
 }
 
+// The tutor's side of a session (socratic-tutor run through the pane). The learner answers in the pane;
+// every command here appends to sessions/<topic>.jsonl, and `state` replays it.
+async function tutor() {
+  const [sub, ...args] = positional;
+  const topic = opt("topic");
+  const s = topic ? slug(topic) : "";
+  const need = () => {
+    if (!s) {
+      const all = listSessions().map((x) => `  ${x.topic}`).join("\n");
+      return die(`✗ pass --topic "<the session's topic>"${all ? `; sessions:\n${all}` : "; no sessions yet (cards tutor start)"}`);
+    }
+    const owner = state(loadEvents(s)).topic;
+    return owner && owner !== topic ? die(`✗ ${owned(s, owner)}`) : s;
+  };
+  // JSON comes inline ('{...}'), from a file, or from stdin ("-"), so an agent needs no temp file.
+  const json = (src: string | undefined) => {
+    if (!src) die(`usage: cards tutor ${sub} --topic T <'{json}'|file.json|->`);
+    try { return JSON.parse(/^\s*[[{]/.test(src!) ? src! : readInput(src!)); } catch (e) { return die(`not valid JSON: ${(e as Error).message}`); }
+  };
+  const write = (draft: Parameters<typeof append>[1]) => {
+    try { return append(need(), draft, { topic }); } catch (e) {
+      const msg = (e as Error).message;
+      return die(`✗ ${msg}${/still waiting/.test(msg) ? `\n  collect it: cards tutor wait --topic "${topic}"\n  or record a terminal answer: cards tutor answer --topic "${topic}" "<their words>"` : ""}`);
+    }
+  };
+  // The answer as the tutor needs it: what was asked, the learner's words, and for a choice the option's text, so nothing is looked up by index.
+  const show = (t: Turn) => console.log(JSON.stringify(agentTurn(t)));
+  const seconds = Number(opt("wait") ?? 540);
+  const await_ = async (turn: string) => {
+    const t = await waitFor(need(), turn, seconds * 1000);
+    if (t) return show(t);
+    process.stderr.write(`no answer yet after ${seconds}s. Run: cards tutor wait --topic "${topic}"\n`);
+    process.exit(75);
+  };
+  switch (sub) {
+    case "start": {
+      const b = json(args[0]);
+      if (topic && b.topic !== topic) return die(`--topic "${topic}" and the JSON's topic "${b.topic}" differ`);
+      if (typeof b.topic !== "string") return die('the JSON needs "topic"');
+      const existed = !!state(loadEvents(slug(b.topic))).topic;
+      try { append(slug(b.topic), { type: "start", topic: b.topic, target: b.target ?? 4, skills: b.skills }, { topic: b.topic }); } catch (e) { return die(`✗ ${(e as Error).message}`); }
+      console.log(`${existed ? "restructured" : "started"} "${b.topic}"\n`);
+      return console.log(renderMap(state(loadEvents(slug(b.topic)))));
+    }
+    case "ask": {
+      const e = write({ type: "ask", turn: randomTurn(), prompt: json(args[0]) });
+      return await_((e as { turn: string }).turn);
+    }
+    case "wait": {
+      const st = state(loadEvents(need()));
+      const t = st.open ?? st.turns.at(-1);
+      if (!t) return die("no turns yet");
+      return t.answer ? show(t) : await_(t.turn);
+    }
+    case "answer": {
+      const open = state(loadEvents(need())).open;
+      if (!open) return die("no question is waiting for an answer");
+      // --option is the number the learner saw (1-based), like the pane.
+      const answer = { ...(args.length ? { text: args.join(" ") } : {}), ...(opt("option") ? { option: Number(opt("option")) - 1 } : {}), ...(opt("value") ? { value: Number(opt("value")) } : {}) };
+      write({ type: "answer", turn: open.turn, answer, via: "terminal" });
+      return console.log(`recorded the answer to ${open.turn}`);
+    }
+    case "level": {
+      const [skill, n] = args;
+      if (!skill || n === undefined || !opt("evidence")) return die('usage: cards tutor level --topic T <subskill> <0-5> --evidence "what they showed"');
+      const before = state(loadEvents(need())).skills.find((k) => k.id === skill)?.level;
+      write({ type: "level", skill, level: Number(n), evidence: opt("evidence")! });
+      return console.log(`${skill}: ${before ?? "?"} → ${n}/5`);
+    }
+    case "focus":
+      if (!args[0]) return die("usage: cards tutor focus --topic T <subskill>");
+      write({ type: "focus", skill: args[0] });
+      return console.log(`focus: ${args[0]}`);
+    case "givens":
+      write({ type: "givens", items: json(args[0]) });
+      return console.log("givens pinned");
+    case "card":
+      if (!args[0]) return die("usage: cards tutor card --topic T <card-id>");
+      write({ type: "card", cardId: args[0] });
+      return console.log(`linked ${args[0]}`);
+    case "state": {
+      if (!topic) {
+        const all = listSessions();
+        if (flag("json")) return console.log(JSON.stringify(all));
+        if (!all.length) return console.log("No tutoring sessions yet.");
+        for (const x of all) console.log(`${x.updated.slice(0, 10)}  ${String(Math.round(x.overall * 100)).padStart(3)}%  ${x.topic}${x.open ? "  (question waiting)" : ""}`);
+        return;
+      }
+      const st = state(loadEvents(need()));
+      if (!st.topic) return die(`no session for "${topic}"; cards tutor state lists them`);
+      // Turns in the same shape ask and wait print: options counted from 1, with the picked option's words.
+      if (flag("json")) return console.log(JSON.stringify({ ...st, turns: st.turns.map(agentTurn), open: st.open ? agentTurn(st.open) : null }));
+      console.log(renderMap(st));
+      if (st.skipped) console.log(`\n⚠ ${st.skipped} line(s) in ${join(root(), "sessions", `${s}.jsonl`)} couldn't be read and were left out. A newer cards may have written them.`);
+      if (st.givens.length) console.log(`\nGivens: ${st.givens.map((g) => `${g.label} ${g.value}`).join(" · ")}`);
+      const disputes = st.skills.filter((k) => k.dispute);
+      for (const k of disputes) console.log(`\nDisputed: ${k.label} at ${k.level}/5; learner says ${k.dispute!.level}/5 (${LEVELS[k.dispute!.level]}): "${k.dispute!.reason}". Probe it, then set the level.`);
+      const recent = st.turns.slice(-6);
+      if (recent.length) console.log(`\nLast ${recent.length} turns:`);
+      if (st.turns.length > recent.length) console.log(`  (${st.turns.length - recent.length} earlier; --json has them all)`);
+      for (const t of recent) {
+        const a = agentTurn(t);
+        const said = !t.answer ? "(waiting)" : [a.picked !== undefined ? `picked ${a.option}, "${a.picked}"` : undefined, a.value, a.text].filter((x) => x !== undefined).join(" · ");
+        console.log(`  Q: ${t.prompt.question}\n  A: ${said}`);
+      }
+      return;
+    }
+    case "open":
+      return open(`#/tutor/${need()}`);
+    default:
+      die(`cards tutor <command> --topic "<topic>"
+
+  start <json>           begin or restructure a session: {"topic", "target"?, "skills": [{"id","label","branch"?}]}
+  ask <json> [--wait S]  show one question in the pane and wait for the answer (default 540s; exit 75 = still waiting)
+  wait [--wait S]        keep waiting for the open question
+  answer [text] [--option N] [--value V]   record an answer given in the terminal (N as shown, from 1)
+  level <subskill> <0-5> --evidence "..."  set a level, with what earned it
+  focus <subskill>       mark the current focus
+  givens <json>          pin the scenario's facts: [{"label","value"}]
+
+  <json> is inline ('{...}'), a file path, or - for stdin.
+  card <card-id>         link a concept card made in this session
+  state [--json]         skill map, givens, disputes, recent turns (no --topic: list sessions)
+  open                   open the session in the pane`, sub ? 1 : 0);
+  }
+}
+// A turn as an agent reads it: the whole prompt as asked, and for an answer the learner's words, the picked
+// option's words with its number as shown (from 1), or the value. The log stores option indexes from 0; nothing else does.
+function agentTurn(t: Turn) {
+  const a = t.answer;
+  // The raw prompt and answer stay as they are in the log; the flat fields are added for convenience.
+  return {
+    turn: t.turn, at: t.at, prompt: t.prompt, ...(a ? { answer: a } : {}), ...t.prompt,
+    ...(a?.option !== undefined && t.prompt.kind === "choice" ? { option: a.option + 1, picked: t.prompt.options[a.option] } : {}),
+    ...(a?.value !== undefined ? { value: a.value } : {}),
+    ...(a?.text ? { text: a.text } : {}),
+    ...(t.via ? { via: t.via, answeredAt: t.answeredAt } : {}),
+  };
+}
+
+const randomTurn = () => `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
 const commands: Record<string, () => unknown> = {
-  add, validate, due, stats, list, retire, open, prompt,
+  add, validate, due, stats, list, retire, open: () => open(), prompt, tutor,
   serve: () => {
     serve(Number(opt("port") ?? PORT));
     console.log(`concept-cards on http://127.0.0.1:${opt("port") ?? PORT}  (data: ${root()})`);
@@ -291,6 +434,7 @@ if (!run) die(`cards <command>
   retire <id>...                take a wrong or unwanted card out of the deck
   stats [--json]                misconceptions you've picked, most recent first
   prompt                        authoring guide for agents writing cards
+  tutor <command> --topic T     run a socratic-tutor session through the pane (cards tutor for help)
   serve [--port N]              run the local app server
 
 data: ${root()}`, cmd ? 1 : 0);

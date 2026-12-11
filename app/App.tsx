@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ReactNode, type Ref } from "react";
-import { flushSync } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import type { Card, Spec } from "../src/card.ts";
 import type { Snapshot } from "../src/server.ts";
 import { beats } from "./registry.tsx";
-import { BeatContext, useLatest, type Action, type Answer, type Mode } from "./beat.ts";
+import { BeatContext, type Action, type Answer, type Mode } from "./beat.ts";
+import { go, useKeys, Pill, Key, Top, transition, type Btn } from "./chrome.tsx";
+import { Tutor } from "./Tutor.tsx";
 
-type Route = { name: "deck" } | { name: "card"; id: string; all: boolean } | { name: "review" };
+type Route = { name: "deck" } | { name: "card"; id: string; all: boolean } | { name: "review" } | { name: "tutor"; slug: string };
 const parse = (h: string): Route => {
   const m = /^#\/card\/([\w-]+)(\/all)?/.exec(h);
   if (m) return { name: "card", id: m[1]!, all: !!m[2] };
+  const t = /^#\/tutor\/([a-z0-9-]+)/.exec(h);
+  if (t) return { name: "tutor", slug: t[1]! };
   return h.startsWith("#/review") ? { name: "review" } : { name: "deck" };
 };
 
@@ -26,8 +29,8 @@ function useSnapshot() {
   useEffect(() => {
     if (!booted) load();
     const es = new EventSource("/api/events");
-    es.onopen = () => load();
-    es.onmessage = () => load();
+    es.onopen = () => { load(); dispatchEvent(new Event("cc-change")); };
+    es.onmessage = () => { load(); dispatchEvent(new Event("cc-change")); };
     addEventListener("review-settled", load);
     const onShow = () => document.visibilityState === "visible" && load();
     addEventListener("focus", onShow);
@@ -44,12 +47,6 @@ function useSnapshot() {
   return snap;
 }
 
-function transition(dir: "fwd" | "back", update: () => void) {
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-  if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
-  document.documentElement.dataset.dir = dir;
-  doc.startViewTransition(() => flushSync(update));
-}
 
 function useRoute() {
   const [route, setRoute] = useState(() => parse(location.hash));
@@ -104,17 +101,7 @@ const relDay = (iso: string | Date) => {
   const d = Math.round((new Date(iso).getTime() - Date.now()) / 86_400_000);
   return d <= 0 ? "today" : d === 1 ? "tomorrow" : `in ${d} days`;
 };
-const go = (hash: string) => { location.hash = hash; };
-const typing = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey || !!(e.target as HTMLElement).closest("textarea,select,[contenteditable]");
 
-function useKeys(map: Record<string, (e: KeyboardEvent) => void>) {
-  const ref = useLatest(map);
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => { if (!typing(e) && !e.defaultPrevented) ref.current[e.key]?.(e); };
-    addEventListener("keydown", on);
-    return () => removeEventListener("keydown", on);
-  }, [ref]);
-}
 
 const nextUp = (snap: Snapshot, skip: string[] = []) => {
   const done = [...skip, ...savesInFlight];
@@ -138,10 +125,11 @@ export function App() {
   const card = route.name === "card" ? byId.get(route.id) : undefined;
   return (
     <>
-      <main className="gutter mx-auto max-w-[640px] [view-transition-name:beat]">
+      <main className={`gutter mx-auto [view-transition-name:beat] ${route.name === "tutor" ? "max-w-[1040px]" : "max-w-[640px]"}`}>
         {route.name === "deck" && <Deck snap={snap} />}
         {route.name === "card" && (card ? (route.all ? <AllBeats card={card} /> : <CardRoute key={card.id} card={card} snap={snap} />) : <Missing id={route.id} />)}
         {route.name === "review" && <Review snap={snap} />}
+        {route.name === "tutor" && <Tutor key={route.slug} slug={route.slug} />}
       </main>
       {help && <KeyHelp close={closeHelp} route={route.name} />}
       <SaveError />
@@ -149,28 +137,7 @@ export function App() {
   );
 }
 
-type Btn = { label: ReactNode; run?: () => void; disabled?: boolean; tone?: "ok"; ref?: Ref<HTMLButtonElement> };
 
-function Pill({ primary, secondary, note }: { primary?: Btn; secondary?: { label: ReactNode; run: () => void }; note?: ReactNode }) {
-  if (!primary && !secondary && !note) return null;
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center bg-gradient-to-t from-canvas via-canvas/80 to-canvas/0 px-3 pb-[max(18px,env(safe-area-inset-bottom))] pt-10">
-      <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full bg-[var(--pill)] p-[5px] shadow-[inset_0_0_0_1px_var(--line-strong),0_12px_32px_-10px_rgb(0_0_0/0.6)] backdrop-blur-xl [view-transition-name:pill] max-[300px]:w-full max-[300px]:flex-col-reverse max-[300px]:items-stretch max-[300px]:rounded-[24px]">
-        {note && <span className="min-w-0 truncate pl-3.5 pr-2 text-[13px] text-fg-2 [overflow-wrap:normal] max-[300px]:hidden">{note}</span>}
-        {secondary && (
-          <button type="button" onClick={secondary.run} className="press shrink-0 whitespace-nowrap rounded-full px-4 py-2.5 text-[14px] text-fg-2 hover:text-fg">{secondary.label}</button>
-        )}
-        {primary && (
-          <button ref={primary.ref} type="button" onClick={primary.run} disabled={primary.disabled}
-            className={`press min-w-0 whitespace-nowrap rounded-full px-6 py-2.5 text-[14px] font-semibold text-canvas [overflow-wrap:normal] disabled:opacity-35 max-[300px]:flex-1 max-[300px]:px-3 ${primary.tone === "ok" ? "bg-ok" : "bg-fg"}`}>
-            {primary.label}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-const Key = ({ k }: { k: string }) => <kbd className="ml-2 max-[440px]:hidden">{k}</kbd>;
 
 const count = (k: number, word: string) => `${["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][k] ?? k} ${word}${k === 1 ? "" : "s"}`;
 
@@ -211,6 +178,7 @@ function Deck({ snap }: { snap: Snapshot }) {
       </h1>
       {snap.cards.length === 0 && <p className="wrap-pretty mt-6 text-fg-2">When a tutoring session finds an idea you're missing, it lands here as a card.</p>}
       <div className="mt-12">
+        <Sessions sessions={snap.sessions} />
         <Group title="Due" ids={due} byId={byId} meta={() => ""} lit={() => true} sub={(c) => c.topic} />
         {[...topics].map(([t, cs]) => <Group key={t ?? ""} title={t ?? "No topic"} ids={cs.map((c) => c.id)} byId={byId} meta={meta} lit={(id) => fresh.includes(id)} />)}
       </div>
@@ -220,6 +188,29 @@ function Deck({ snap }: { snap: Snapshot }) {
       {snap.cards.length > 0 && <p className="mt-10 text-[12px] text-fg-3 max-[440px]:hidden"><kbd>j</kbd> <kbd>k</kbd> to move · <kbd>?</kbd> for keys</p>}
       <Pill primary={up ? { label: <>{due.length ? up.label : "Begin"}<Key k="↵" /></>, run: () => go(up.hash) } : undefined} />
     </div>
+  );
+}
+
+function Sessions({ sessions }: { sessions: Snapshot["sessions"] }) {
+  if (!sessions.length) return null;
+  return (
+    <section className="mb-9">
+      <h2 className="mb-2 text-[12.5px] font-medium text-fg-3">Tutoring</h2>
+      <ul className="border-b border-line">
+        {sessions.map((x) => (
+          <li key={x.slug}>
+            <a data-row href={`#/tutor/${x.slug}`} className="press bleed flex items-center gap-3.5 border-t border-line py-3.5 hover:bg-surface focus-visible:rounded-none focus-visible:bg-surface focus-visible:outline-none">
+              <span className={`size-2 shrink-0 rounded-full ${x.open ? "bg-accent shadow-[0_0_10px_var(--accent)]" : "bg-line-strong"}`} aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 block text-[16.5px] font-medium leading-snug tracking-[-0.01em]">{x.topic}</span>
+                {x.open && <span className="mt-0.5 block text-[13px] text-accent">Your turn</span>}
+              </span>
+              <span className="tnum shrink-0 text-[12.5px] text-fg-3 max-[300px]:hidden">{Math.round(x.overall * 100)}%</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -255,21 +246,6 @@ function Group({ title, ids, byId, meta, lit, sub }: { title: string; ids: strin
   );
 }
 
-function Top({ title, step, of }: { title: string; step?: number; of?: number }) {
-  return (
-    <>
-      {of !== undefined && of > 1 && step !== undefined && (
-        <div className="fixed inset-x-0 top-0 z-20 h-[3px] bg-line [view-transition-name:progress]" role="progressbar" aria-valuemin={1} aria-valuemax={of} aria-valuenow={step + 1} aria-label="Progress">
-          <div className="h-full bg-fg transition-[width] duration-500 ease-[var(--ease-drawer)]" style={{ width: `${((step + 1) / of) * 100}%` }} />
-        </div>
-      )}
-      <div className="flex items-center justify-between gap-3 pt-5 text-[12.5px] text-fg-3">
-        <a href="#/" className="press -ml-2 shrink-0 whitespace-nowrap rounded-full px-2 py-1 hover:text-fg">← Deck<kbd className="ml-1.5 max-[440px]:hidden">esc</kbd></a>
-        <span className="min-w-0 truncate text-right [overflow-wrap:normal]">{title}</span>
-      </div>
-    </>
-  );
-}
 
 const beatKeys = (spec: Spec) => spec.elements[spec.root]?.children ?? [];
 const checkKey = (spec: Spec) => beatKeys(spec).at(-1)!;
@@ -488,6 +464,7 @@ const KEYS: Record<Route["name"], [string, string][]> = {
   deck: [["j k  ↑ ↓", "move"], ["↵", "open, or begin"], ["r", "review due cards"]],
   card: [["↵  space", "continue, or the beat's next step"], ["← ⌫", "back a beat"], ["→", "next beat"], ["1–4", "answer"], ["m", "flip your model and what happens"], ["← →", "move a focused slider"], ["esc", "deck"]],
   review: [["1–4", "answer"], ["↵", "next card"], ["esc", "deck"]],
+  tutor: [["↵", "send (⇧↵ for a new line)"], ["1–5", "pick an option"], ["esc", "deck"]],
 };
 function KeyHelp({ close, route }: { close: () => void; route: Route["name"] }) {
   const box = useRef<HTMLDivElement>(null);

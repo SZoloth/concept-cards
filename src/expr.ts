@@ -86,3 +86,14 @@ export function compile(src: string): Expr {
   if (p !== t.length) throw new Error(`trailing input at token ${p}`);
   return e;
 }
+
+/** Guess slider scale. The app opens the slider at GUESS_START and calls a guess "close" with guessClose; validation uses both so no card opens on its own answer. */
+export const GUESS_START = 0.3;
+export const guessScale = (min: number, max: number, log: boolean) => ({
+  toT: (v: number) => (log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min)),
+  fromT: (t: number) => (log ? min * (max / min) ** t : min + t * (max - min)),
+});
+export const guessClose = (g: number, answer: number, min: number, max: number, log: boolean) => {
+  const { toT } = guessScale(min, max, log);
+  return log ? Math.max(g, answer) / Math.min(g, answer) < 1.25 : Math.abs(toT(g) - toT(answer)) < 0.05;
+};

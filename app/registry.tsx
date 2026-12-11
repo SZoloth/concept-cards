@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import type { z } from "zod";
 import type { components } from "../src/catalog.ts";
-import { compile } from "../src/expr.ts";
+import { compile, GUESS_START, guessScale, guessClose } from "../src/expr.ts";
 import { fmt, type Format } from "../src/format.ts";
 import { Inline } from "./inline.tsx";
 import { shuffle, useAction, useBeat, useReadyNow } from "./beat.ts";
@@ -189,6 +189,12 @@ function Flow({ props }: { props: P<"Flow"> }) {
   const maxV = Math.max(...props.edges.map((e) => e.value));
   const focus = real ? props.focus : (props.model?.focus ?? props.focus);
   const nodeLabel = (id: string) => props.nodes.find((n) => n.id === id)?.label;
+  const crop = useCrop(layout);
+  const lift = (v: number) => (props.values === false ? 6 : Math.max(2, (v / maxV) * 26)) / 2;
+  const valueText = (v: number) => (props.values === false ? undefined : fmt(v, props.format));
+  const spots = useMemo(() => placeLabels(layout, layout.edges.map((e) => ({ ...e, value: valueText(e.value), lift: lift(e.value) }))),
+    [layout, props.values, props.format, maxV]);
+  const modelSpots = useMemo(() => placeLabels(layout, layout.modelEdges.map((e) => ({ ...e, value: undefined, lift: 1.5 }))), [layout]);
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-x-3 [&>*]:mb-4">
@@ -196,7 +202,7 @@ function Flow({ props }: { props: P<"Flow"> }) {
         {props.model && <div className="max-[300px]:w-full"><ModelToggle real={real} set={setReal} /></div>}
       </div>
       <HScroll center={(() => { const n = layout.nodes.find((x) => x.id === focus); return n ? (n.x + layout.nodeW / 2) / layout.w : undefined; })()}>
-      <svg viewBox={`0 0 ${layout.w} ${layout.h}`} className="block w-full min-w-[300px]" role="img"
+      <svg ref={crop.ref} viewBox={`0 ${crop.y} ${layout.w} ${crop.h}`} className="block" style={spill(Math.round(layout.w * MIN_SCALE))} role="img"
         aria-label={(real ? props.edges : (props.model?.edges ?? [])).map((e) => `${nodeLabel(e.from)} to ${nodeLabel(e.to)}: ${e.label}`).join(". ")}>
         <g className="transition-opacity duration-500" style={{ opacity: real ? 1 : 0 }}>
           {layout.edges.map((e, i) => {
@@ -225,17 +231,17 @@ function Flow({ props }: { props: P<"Flow"> }) {
             <g key={n.id} className="transition-opacity duration-500" style={{ opacity: touched ? 1 : 0.5 }}>
               <rect x={n.x} y={n.y} width={layout.nodeW} height={NODE_H} rx={12} fill={touched ? "var(--raised)" : "none"} stroke={on ? "var(--accent)" : "var(--line-strong)"} strokeWidth={on ? 1.5 : 1} strokeDasharray={touched ? undefined : "4 3"} />
               <text x={n.x + layout.nodeW / 2} y={n.y + (note ? 22 : 30)} textAnchor="middle" className="fill-fg text-[11px] font-semibold">{n.label}</text>
-              {note && <text x={n.x + layout.nodeW / 2} y={n.y + 38} textAnchor="middle" className={`text-[10.5px] ${on ? "fill-accent" : "fill-fg-3"}`}>{note}</text>}
+              {note && <text x={n.x + layout.nodeW / 2} y={n.y + 38} textAnchor="middle" className={`text-[11px] ${on ? "fill-accent" : "fill-fg-3"}`}>{note}</text>}
             </g>
           );
         })}
         <g className="transition-opacity duration-500" style={{ opacity: real ? 1 : 0 }}>
           {layout.edges.map((e, i) => (
-            <EdgeLabel key={i} w={layout.w} anchor={e.anchor} x={e.lx} y={e.ly - (props.values === false ? 6 : Math.max(2, (e.value / maxV) * 26)) / 2 - 6} value={props.values === false ? undefined : fmt(e.value, props.format)} label={e.label} />
+            <EdgeLabel key={i} spot={spots[i]!} value={valueText(e.value)} label={e.label} />
           ))}
         </g>
         <g className="transition-opacity duration-500" style={{ opacity: real ? 0 : 1 }}>
-          {layout.modelEdges.map((e, i) => <EdgeLabel key={i} anchor={e.anchor} x={e.lx} y={e.ly - 8} label={e.label} tone={e.holds ? undefined : "miss"} w={layout.w} />)}
+          {layout.modelEdges.map((e, i) => <EdgeLabel key={i} spot={modelSpots[i]!} label={e.label} tone={e.holds ? undefined : "miss"} />)}
         </g>
       </svg>
       </HScroll>
@@ -248,9 +254,8 @@ function Flow({ props }: { props: P<"Flow"> }) {
 function Guess({ props }: { props: P<"Guess"> }) {
   const { ready } = useBeat();
   const log = props.scale === "log";
-  const toT = (v: number) => (log ? Math.log(v / props.min) / Math.log(props.max / props.min) : (v - props.min) / (props.max - props.min));
-  const fromT = (t: number) => (log ? props.min * (props.max / props.min) ** t : props.min + t * (props.max - props.min));
-  const [t, setT] = useState(0.3);
+  const { toT, fromT } = guessScale(props.min, props.max, log);
+  const [t, setT] = useState(GUESS_START);
   const [locked, setLocked] = useState(false);
   const { active } = useBeat();
   const ref = useRef<HTMLInputElement>(null);
@@ -259,7 +264,7 @@ function Guess({ props }: { props: P<"Guess"> }) {
   useAction(!locked ? { label: "Lock in my guess", run: () => setLocked(true) } : null);
   const g = fromT(t);
   const ratio = Math.max(g, props.answer) / Math.min(g, props.answer);
-  const close = log ? ratio < 1.25 : Math.abs(toT(g) - toT(props.answer)) < 0.05;
+  const close = guessClose(g, props.answer, props.min, props.max, log);
   return (
     <section>
       <Headline>{props.question}</Headline>
@@ -518,21 +523,105 @@ function HScroll({ children, center }: { children: ReactNode; center?: number })
   );
 }
 
-function EdgeLabel({ x, y, value, label, tone, anchor = "middle", w }: { x: number; y: number; value?: string; label: string; tone?: "miss"; anchor?: "start" | "middle" | "end"; w: number }) {
-  // About 5.6px per character at 10px; shift the label so none of it falls off the canvas.
-  const width = ((value ? value.length + 1 : 0) + label.length) * 5.6;
-  const left = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
-  const dx = left < 4 ? 4 - left : left + width > w - 4 ? w - 4 - (left + width) : 0;
+function EdgeLabel({ spot, value, label, tone }: { spot: Spot; value?: string; label: string; tone?: "miss" }) {
+  const words = tone === "miss" ? "fill-miss" : "fill-fg-3";
   return (
-    <text x={x + dx} y={y} textAnchor={anchor} className="text-[10px]" paintOrder="stroke" stroke="var(--canvas)" strokeWidth={4} strokeLinejoin="round">
-      {value && <><tspan className="fill-fg-2">{value}</tspan>{" "}</>}<tspan className={tone === "miss" ? "fill-miss" : "fill-fg-3"}>{label}</tspan>
+    <text x={spot.x} y={spot.y} textAnchor={spot.anchor} className="text-[11px]" paintOrder="stroke" stroke="var(--canvas)" strokeWidth={4} strokeLinejoin="round">
+      {spot.lines.length === 1
+        ? <>{value && <><tspan className="fill-fg-2">{value}</tspan>{" "}</>}<tspan className={words}>{label}</tspan></>
+        : spot.lines.map((l, i) => <tspan key={i} x={spot.x} dy={i ? GAP : 0} className={value && i === 0 ? "fill-fg-2" : words}>{l}</tspan>)}
     </text>
   );
+}
+
+// Never drawn below 85% of natural size, so 11-unit labels stay above 9px and a 4-column map (500 wide) fits a 440px pane; narrower panes scroll sideways.
+const MIN_SCALE = 0.85;
+
+// A drawing wider than the text column first grows into the page gutters, centered, and scrolls only past them.
+const spill = (min: number) => ({ width: `max(100%, ${min}px)`, marginInline: `max(calc(-1 * var(--gutter)), calc((100% - max(100%, ${min}px)) / 2))` });
+
+// The layout reserves room it may not use (a single row of nodes, labels on one side) and labels can sit
+// outside it. Crop the canvas to what was drawn, plus room for the widest stroke, so nothing floats or clips.
+function useCrop(layout: { w: number; h: number }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [box, setBox] = useState({ y: 0, h: layout.h });
+  useLayoutEffect(() => {
+    const b = ref.current?.getBBox();
+    if (b && b.height > 0) setBox({ y: b.y - 16, h: b.height + 32 });
+  }, [layout]);
+  return { ref, ...box };
 }
 
 // Left-to-right layers by longest path from a source; nodes in a layer spread vertically.
 // Nodes widen when there are few layers, so labels fit.
 const NODE_H = 48;
+type Anchor = "start" | "middle" | "end";
+type Pt = [number, number];
+type Routed = { lx: number; ly: number; anchor: Anchor; x1: number; y1: number; x2: number; y2: number; skip: boolean; curve: [Pt, Pt, Pt, Pt] };
+type Spot = { x: number; y: number; anchor: Anchor; lines: string[] };
+const LINE = 11, GAP = 12, HALO = 2; // GAP: baseline to baseline; HALO: half the 4-unit outline behind each label
+
+// Widths are measured in the page's own font at 11px, the size labels and notes are drawn at (in canvas units).
+let ruler: CanvasRenderingContext2D | null | undefined;
+function textWidth(text: string, weight = 400) {
+  if (ruler === undefined) ruler = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+  if (!ruler) return text.length * (weight > 400 ? 7.4 : 6.6);
+  ruler.font = `${weight} 11px ${getComputedStyle(document.body).fontFamily}`;
+  return ruler.measureText(text).width;
+}
+
+const bezier = ([a, b, c, d]: [Pt, Pt, Pt, Pt], t: number): Pt => {
+  const u = 1 - t;
+  return [u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0], u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1]];
+};
+
+// A label as one line, or as two: the value over the words, else the words split at the space nearest the middle.
+function wrapped(value: string | undefined, label: string): string[] {
+  if (value) return [value, label];
+  const spaces = [...label.matchAll(/ /g)].map((m) => m.index!);
+  if (!spaces.length) return [label];
+  const at = spaces.reduce((a, b) => (Math.abs(b - label.length / 2) < Math.abs(a - label.length / 2) ? b : a));
+  return [label.slice(0, at), label.slice(at + 1)];
+}
+
+// Each edge label takes the first spot that touches no node, no other label and no other edge's line:
+// above its line near either end, then below, then (thin lines only) centered on its own line, on one line and
+// then wrapped onto two, then clear of both nodes, then one or two lines further out.
+// Labels stay on the canvas. With no clear spot, the one with the least overlap wins.
+type Box = { l: number; r: number; t: number; b: number };
+function placeLabels(layout: { w: number; nodeW: number; nodes: { x: number; y: number }[] }, edges: (Routed & { value?: string; label: string; lift: number })[]): Spot[] {
+  const taken: Box[] = layout.nodes.map((n) => ({ l: n.x - 2, r: n.x + layout.nodeW + 2, t: n.y - 2, b: n.y + NODE_H + 2 }));
+  // Every edge's line as a chain of small boxes as thick as its stroke; a label may sit on its own line, not on another.
+  const lines = edges.map((e) => Array.from({ length: 25 }, (_, i) => bezier(e.curve, i / 24)).map(([x, y]) => ({ l: x - 2, r: x + 2, t: y - e.lift, b: y + e.lift })));
+  const box = (s: Omit<Spot, "x"> & { x: number }) => {
+    const width = Math.max(...s.lines.map((l) => textWidth(l))) + 2 * HALO;
+    const left0 = s.anchor === "start" ? s.x : s.anchor === "end" ? s.x - width : s.x - width / 2;
+    const left = Math.min(Math.max(left0, 4), layout.w - 4 - width);
+    const spot = { ...s, x: s.x + (left - left0) + (s.anchor === "start" ? HALO : s.anchor === "end" ? -HALO : 0) };
+    return { spot, l: left, r: left + width, t: s.y - LINE + 1 - HALO, b: s.y + (s.lines.length - 1) * GAP + 3 + HALO };
+  };
+  const area = (a: Box, o: Box) => Math.max(0, Math.min(a.r, o.r) - Math.max(a.l, o.l)) * Math.max(0, Math.min(a.b, o.b) - Math.max(a.t, o.t));
+  return edges.map((e, i) => {
+    const others = lines.filter((_, j) => j !== i).flat();
+    const overlap = (a: Box) => taken.reduce((sum, o) => sum + area(a, o), 0) + others.reduce((sum, o) => sum + area(a, o), 0);
+    const one = [[e.value, e.label].filter(Boolean).join(" ")], two = wrapped(e.value, e.label);
+    const [mx, my] = bezier(e.curve, 0.5);
+    const near: Omit<Spot, "lines">[] = e.skip ? [{ x: e.lx, y: e.ly, anchor: "middle" }]
+      : [{ x: e.lx, y: e.ly, anchor: e.anchor }, e.anchor === "end" ? { x: e.x1 + 4, y: e.y1, anchor: "start" } : { x: e.x2 - 4, y: e.y2, anchor: "end" }];
+    const above = near.map((s) => ({ ...s, y: s.y - e.lift - 4, lines: one }));
+    const onLine = [{ x: mx, y: my + 4, anchor: "middle" as const, lines: one }, ...(two.length > 1 ? [{ x: mx, y: my - 2, anchor: "middle" as const, lines: two }] : [])];
+    const below = near.map((s) => ({ ...s, y: s.y + e.lift + LINE, lines: one }));
+    const clear = [{ x: mx, y: Math.min(e.y1, e.y2) - NODE_H / 2 - 4, anchor: "middle" as const, lines: one }, { x: mx, y: Math.max(e.y1, e.y2) + NODE_H / 2 + LINE, anchor: "middle" as const, lines: one }];
+    const step = LINE + 2 * HALO;
+    const further = [1, 2].flatMap((k) => [...above.map((s) => ({ ...s, y: s.y - k * step })), ...below.map((s) => ({ ...s, y: s.y + k * step }))]);
+    // The outline masks a thin line under a label, not a thick band; on-line spots are for thin lines only.
+    const tries = [...above, ...below, ...(e.lift <= 4 ? onLine : []), ...clear, ...further].map(box);
+    const best = tries.find((t) => overlap(t) === 0) ?? tries.reduce((a, b) => (overlap(b) < overlap(a) ? b : a));
+    taken.push(best);
+    return best.spot;
+  });
+}
+
 type FNode = { id: string; label: string; note?: string };
 type FEdge = { from: string; to: string; value: number; label: string };
 type MEdge = { from: string; to: string; label: string; holds?: boolean };
@@ -551,8 +640,11 @@ function layoutFlow(nodes: FNode[], edges: FEdge[], modelEdges: MEdge[]) {
   nodes.forEach((n) => per.set(depth.get(n.id)!, [...(per.get(depth.get(n.id)!) ?? []), n]));
   const tallest = Math.max(...[...per.values()].map((l) => l.length));
   // Edges need room for their labels, so the canvas widens with columns and scales to the pane.
-  const nodeW = layers >= 4 ? 76 : 96;
-  const edgeLen = layers >= 4 ? 60 : 80;
+  // Nodes are as wide as their widest label or note needs, and never narrower than the default for their column count.
+  const widest = Math.max(...nodes.map((n) => Math.max(textWidth(n.label, 600), n.note ? textWidth(n.note) : 0)));
+  const nodeW = Math.max(layers >= 4 ? 76 : 96, Math.ceil(widest) + 12);
+  // Labels find their own clear spot (placeLabels), so dense maps can run their columns closer together.
+  const edgeLen = layers >= 4 ? 48 : 80;
   const w = Math.max(360, layers * nodeW + (layers - 1) * edgeLen + 16);
   const h = Math.max(200, tallest * 88 + 24) + (edges.some((e) => Math.abs(depth.get(e.to)! - depth.get(e.from)!) > 1) ? NODE_H : 0);
   const gap = layers > 1 ? (w - 16 - nodeW) / (layers - 1) : 0;
@@ -573,7 +665,8 @@ function layoutFlow(nodes: FNode[], edges: FEdge[], modelEdges: MEdge[]) {
     const nearSource = incoming(e.to) > 1 && fwd && !skip;
     const lx = skip ? mx : nearSource ? x1 + 4 : x2 - 4;
     const ly = skip ? lift + NODE_H * 0.25 : nearSource ? y1 : y2;
-    return { ...e, d, lx, ly, anchor: (skip ? "middle" : nearSource ? "start" : "end") as "middle" | "start" | "end" };
+    const curve: [Pt, Pt, Pt, Pt] = skip ? [[x1, y1], [x1 + 40, lift], [x2 - 40, lift], [x2, y2]] : [[x1, y1], [mx, y1], [mx, y2], [x2, y2]];
+    return { ...e, d, lx, ly, anchor: (skip ? "middle" : nearSource ? "start" : "end") as Anchor, x1, y1, x2, y2, skip, curve };
   };
   return { w, h, nodeW, nodes: nodes.map((n) => ({ ...n, ...pos.get(n.id)! })), edges: edges.map(route), modelEdges: modelEdges.map(route) };
 }

@@ -1,26 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { z } from "zod";
 import type { components } from "../src/catalog.ts";
 import { compile, plotXs } from "../src/expr.ts";
 import { fmt } from "../src/format.ts";
 import { Inline } from "./inline.tsx";
 import { useAction, useBeat, useReadyNow } from "./beat.ts";
-import { Headline, Kicker, ModelToggle, Slider } from "./registry.tsx";
+import { Drawn, Header, Headline, HScroll, Kicker, Slider } from "./registry.tsx";
+import { Column, ColumnLabel, columnsFit, Lost, Row, useWidth } from "./bars.tsx";
 import { estimate, layoutLoop, type Measure } from "./loop.ts";
 
 type C = typeof components;
 type P<K extends keyof C> = z.infer<C[K]["props"]>;
 
 const TONE = { fg: "var(--fg)", muted: "var(--fg-3)", accent: "var(--accent)", ok: "var(--right)", miss: "var(--wrong)" } as const;
-
-function Header({ title, real, setReal, belief }: { title: string; real: boolean; setReal: (r: boolean) => void; belief: boolean }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 [&>*]:mb-4">
-      <div className="min-w-0 flex-1 basis-[min(100%,12rem)] text-[13px] text-fg-3">{title}</div>
-      {belief && <div className="max-[300px]:w-full"><ModelToggle real={real} set={setReal} /></div>}
-    </div>
-  );
-}
 
 function useBelief(has: boolean) {
   const { ready } = useBeat();
@@ -67,7 +59,7 @@ export function Plot({ props }: { props: P<"Plot"> }) {
   const readout = [...shown.map((l) => ({ label: l.label, v: l.f(cx, k), tone: l.accent ? "text-accent" : "text-fg" })), ...(belief ? [{ label: props.model!.label, v: belief(cx, k), tone: "text-fg-3" }] : [])];
   return (
     <section>
-      <Header title={props.title} real={real} setReal={setReal} belief={!!props.model} />
+      <Header title={props.title} real={real} set={setReal} belief={!!props.model} />
       <div className="mb-2 flex flex-wrap gap-x-6 gap-y-1">
         {readout.map((r) => (
           <div key={r.label} className="min-w-0">
@@ -76,6 +68,7 @@ export function Plot({ props }: { props: P<"Plot"> }) {
           </div>
         ))}
       </div>
+      <div className="max-w-(--plot-w)">
       <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block w-full touch-none select-none rounded-lg" tabIndex={0} role="slider"
         aria-label={`${props.title}: ${props.x.label}`} aria-valuemin={props.x.min} aria-valuemax={props.x.max} aria-valuenow={cx}
         aria-valuetext={`${props.x.label} ${fmt(cx, props.x.format)}: ${readout.map((r) => `${r.label} ${Number.isFinite(r.v) ? fmt(r.v, props.format) : "undefined"}`).join(", ")}`}
@@ -104,8 +97,9 @@ export function Plot({ props }: { props: P<"Plot"> }) {
         <div className="flex flex-wrap justify-between gap-x-3"><span>{fmt(props.x.min, props.x.format)}</span><span className="ml-auto">{fmt(props.x.max, props.x.format)}</span></div>
         <div className="mt-1 text-center">{props.x.label} <span className="text-fg-2">{fmt(cx, props.x.format)}</span></div>
       </div>
+      </div>
       {props.param && <div className="mt-6"><Slider p={props.param} x={k} set={setK} autoFocus={real} /></div>}
-      {!real && <p className="mt-5 text-fg-2">The dashed line is the picture in your head.</p>}
+      {!real && <p className="mt-5 text-fg-2"><Drawn tail=": the dashed line." /></p>}
       <Caption text={props.caption} show={real} />
     </section>
   );
@@ -122,7 +116,7 @@ export function Matrix({ props }: { props: P<"Matrix"> }) {
     <section>
       <Headline>{props.prompt}</Headline>
       <p className="mt-2 text-[13px] text-fg-3" aria-live="polite">{checked ? (wrong ? `${wrong} cell${wrong > 1 ? "s" : ""} off.` : "All right.") : "Tap the cells that are true."}</p>
-      <div className="bleed mt-6 overflow-x-auto">
+      <HScroll className="mt-6">
         <table className="w-full min-w-[260px] border-collapse text-left">
           <thead>
             <tr>
@@ -151,7 +145,7 @@ export function Matrix({ props }: { props: P<"Matrix"> }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </HScroll>
       {checked && <p className="rise wrap-pretty mt-5 text-fg-2"><Inline text={props.explain} /></p>}
     </section>
   );
@@ -160,29 +154,48 @@ export function Matrix({ props }: { props: P<"Matrix"> }) {
 export function Delta({ props }: { props: P<"Delta"> }) {
   const [real, setReal] = useBelief(!!props.model);
   const peak = Math.max(props.before.value, props.after.value, props.model?.value ?? 0) || 1;
-  const pct = (v: number) => `${Math.max(3, (v / peak) * 100)}%`;
   const up = props.after.value >= props.before.value;
   const change = props.after.value - props.before.value;
   const base = Math.min(props.before.value, props.after.value);
+  const top = Math.max(props.before.value, props.after.value);
+  const share = (v: number) => Math.max(0.03, v / peak);
+  const belief = real ? undefined : props.model;
+  const [box, width] = useWidth<HTMLDivElement>();
+  const show = (p: { label: string; value: number }) => ({ label: p.label, value: fmt(p.value, props.format) });
+  const first = show(props.before);
+  const second = belief ? { ...show(belief), label: `“${belief.label}”` } : show(props.after);
+  // Counts the belief too, so the flip never swaps columns for rows.
+  const fits = !width || columnsFit(width, [first, show(props.after), ...(props.model ? [show(props.model)] : [])], 2);
   return (
     <section>
-      <Header title={props.title} real={real} setReal={setReal} belief={!!props.model} />
-      <div className="flex h-[clamp(150px,40vw,230px)] items-end gap-[3px]">
-        <div className="flex h-full flex-1 flex-col justify-end"><div className="rounded-t-[10px] rounded-b-[3px] bg-fg/25" style={{ height: pct(props.before.value) }} /></div>
-        <div className="flex h-full flex-1 flex-col justify-end">
-          {!real && props.model ? (
-            <div className="rise rounded-t-[10px] rounded-b-[3px] bg-fg/45 outline-dashed outline-1 outline-fg-2" style={{ height: pct(props.model.value) }} />
-          ) : (
-            <>
-              <div className={`rise rounded-t-[10px] ${up ? "bg-accent shadow-[0_0_40px_-10px_var(--accent)]" : "border border-dashed border-miss"}`} style={{ height: `${(Math.abs(change) / peak) * 100}%` }} />
-              <div className="rounded-b-[3px] bg-fg/25" style={{ height: pct(base) }} />
-            </>
-          )}
-        </div>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <div><div className="text-[12.5px] text-fg-3">{props.before.label}</div><div className="tnum text-[16px] font-semibold">{fmt(props.before.value, props.format)}</div></div>
-        <div><div className="text-[12.5px] text-fg-3">{!real && props.model ? `“${props.model.label}”` : props.after.label}</div><div className="tnum text-[16px] font-semibold">{fmt(!real && props.model ? props.model.value : props.after.value, props.format)}</div></div>
+      <Header title={props.title} real={real} set={setReal} belief={!!props.model} />
+      <div ref={box}>
+        {fits ? (
+          <div className="grid grid-cols-2 grid-rows-[auto_auto] gap-x-[3px]">
+            <div className="row-span-2 grid grid-rows-subgrid">
+              <Column value={first.value} share={share(props.before.value)}>
+                <span className="h-full rounded-t-[10px] rounded-b-[3px] bg-fg/25" />
+              </Column>
+              <ColumnLabel>{first.label}</ColumnLabel>
+            </div>
+            <div className="row-span-2 grid grid-rows-subgrid">
+              <Column value={belief || up ? second.value : undefined} share={share(belief ? belief.value : top)}>
+                {belief ? <span className="rise h-full rounded-t-[10px] rounded-b-[3px] bg-fg/45 outline-dashed outline-1 outline-fg-2" /> : (
+                  <>
+                    {up ? <span className="rise rounded-t-[10px] bg-accent shadow-[0_0_40px_-10px_var(--accent)]" style={{ height: `${(change / (top || 1)) * 100}%` }} /> : <Lost value={second.value} share={-change / top} />}
+                    <span className="rounded-b-[3px] bg-fg/25" style={{ height: `${(base / (top || 1)) * 100}%` }} />
+                  </>
+                )}
+              </Column>
+              <ColumnLabel>{second.label}</ColumnLabel>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-y-3.5">
+            <Row label={first.label} value={first.value} share={props.before.value / peak} tone="bg-fg/25" />
+            <Row label={second.label} value={second.value} share={(belief ? belief.value : base) / peak} tone={belief ? "bg-fg/45" : "bg-fg/25"} change={belief ? undefined : { share: Math.abs(change) / peak, up }} />
+          </div>
+        )}
       </div>
       {real && (
         <div className="rise mt-6 border-t border-line pt-5">
@@ -200,12 +213,15 @@ export function Scene({ props }: { props: P<"Scene"> }) {
   useReadyNow();
   const [x, setX] = useState(props.param?.initial ?? 0);
   const shapes = useMemo(() => props.shapes.map((s) => ({ ...s, f: Object.fromEntries((["x", "y", "r", "ry", "x2", "y2"] as const).filter((k) => s[k] !== undefined).map((k) => [k, compile(s[k]!)])) })), [props.shapes]);
+  const id = useId();
+  const tones = [...new Set(props.shapes.filter((s) => s.arrow).map((s) => s.tone ?? "fg"))];
   return (
     <section>
       <Kicker>{props.title}</Kicker>
-      <div className="bleed overflow-x-auto">
+      <HScroll>
         <svg viewBox="0 0 100 60" className="block w-full min-w-[300px]" role="img" aria-label={`${props.title}${props.param ? `, ${props.param.label} ${fmt(x, props.param.format)}` : ""}`}>
-          <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke" /></marker></defs>
+          {/* One head per tone: WebKit ignores context-stroke and paints the heads black. */}
+          <defs>{tones.map((t) => <marker key={t} id={`${id}-${t}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={TONE[t]} /></marker>)}</defs>
           {shapes.map((s, i) => {
             const v = (k: string) => s.f[k]!(x);
             const color = TONE[s.tone ?? "fg"];
@@ -216,11 +232,11 @@ export function Scene({ props }: { props: P<"Scene"> }) {
                 {s.text && <text x={v("x")} y={v("y") + Math.max(0, s.f.ry ? v("ry") : v("r")) + 4.2} textAnchor="middle" className="fill-fg-2 text-[3.4px]">{s.text}</text>}
               </g>
             );
-            if (s.kind === "line") return <line key={i} x1={v("x")} y1={v("y")} x2={v("x2")} y2={v("y2")} stroke={color} strokeWidth={1.75} vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeDasharray={s.dashed ? "4 4" : undefined} markerEnd={s.arrow ? "url(#arrow)" : undefined} />;
+            if (s.kind === "line") return <line key={i} x1={v("x")} y1={v("y")} x2={v("x2")} y2={v("y2")} stroke={color} strokeWidth={1.75} vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeDasharray={s.dashed ? "4 4" : undefined} markerEnd={s.arrow ? `url(#${id}-${s.tone ?? "fg"})` : undefined} />;
             return <text key={i} x={v("x")} y={v("y")} textAnchor="middle" fill={color} className="text-[3.6px] font-medium">{s.text}</text>;
           })}
         </svg>
-      </div>
+      </HScroll>
       {props.param && <div className="mt-6"><Slider p={props.param} x={x} set={setX} autoFocus /></div>}
       <Caption text={props.caption} />
     </section>
@@ -236,18 +252,19 @@ const measureText: Measure = (text, size, weight) => {
 };
 
 export function Loop({ props }: { props: P<"Loop"> }) {
+  const id = useId();
   const [real, setReal] = useBelief(!!props.model);
   const edges: { from: string; to: string; label: string; sign?: string }[] = real ? props.edges : (props.model?.edges ?? []);
   const l = useMemo(() => layoutLoop(props.nodes, edges, measureText), [props.nodes, edges]);
   return (
     <section>
-      <Header title={props.title} real={real} setReal={setReal} belief={!!props.model} />
-      <div className="bleed overflow-x-auto">
-        <svg viewBox={`0 0 ${l.width} ${l.height}`} className="mx-auto block w-full min-w-[280px] max-w-[460px]" role="img" aria-label={edges.map((e) => `${e.from} to ${e.to}: ${e.label}`).join(". ")}>
-          <defs><marker id="loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke" /></marker></defs>
+      <Header title={props.title} real={real} set={setReal} belief={!!props.model} />
+      <HScroll>
+        <svg viewBox={`0 0 ${l.width} ${l.height}`} style={{ minWidth: Math.ceil(l.width * 0.95) }} className="mx-auto block w-full max-w-[460px]" role="img" aria-label={edges.map((e) => `${e.from} to ${e.to}: ${e.label}`).join(". ")}>
+          <defs><marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--fg-3)" /></marker></defs>
           {l.edges.map((e, i) => (
             <g key={`${real}-${i}`} className="rise">
-              <path d={e.d} fill="none" stroke="var(--line-strong)" strokeWidth={2.5} markerEnd="url(#loop-arrow)" />
+              <path d={e.d} fill="none" stroke="var(--line-strong)" strokeWidth={2.5} markerEnd={`url(#${id})`} />
               {real && [0, 1, 2].map((n) => <circle key={n} r={2.2} fill="var(--accent)" className="flow-dot" style={{ offsetPath: `path("${e.d}")`, animationDelay: `${(-n / 3) * 1.8}s` }} />)}
             </g>
           ))}
@@ -263,8 +280,8 @@ export function Loop({ props }: { props: P<"Loop"> }) {
             </text>
           ))}
         </svg>
-      </div>
-      {!real && <p className="mt-4 text-fg-2">This is the picture in your head: a line that ends.</p>}
+      </HScroll>
+      {!real && <p className="mt-4 text-fg-2"><Drawn tail=": a line that ends." /></p>}
       <Caption text={props.caption} show={real} />
     </section>
   );
@@ -288,20 +305,22 @@ export function Dots({ props }: { props: P<"Dots"> }) {
   const swatch = (n: number, g: { accent?: boolean }) => (g.accent ? "var(--accent)" : GREYS[n % GREYS.length]!);
   return (
     <section>
-      <Header title={props.title} real={real} setReal={setReal} belief={!!props.model} />
-      <svg viewBox={`0 0 ${cols * 10} ${rows * 10}`} className="block w-full" role="img"
+      <Header title={props.title} real={real} set={setReal} belief={!!props.model} />
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+      <svg viewBox={`0 0 ${cols * 10} ${rows * 10}`} className="block w-full" style={{ maxWidth: `calc(var(--dots-h) * ${cols / rows})` }} role="img"
         aria-label={real ? props.groups.map((g) => `${g.count} of ${props.total}: ${g.label}`).join(". ") : `${props.model?.count} of ${props.total}: ${props.model?.label}`}>
         {Array.from({ length: props.total }, (_, i) => (
           <circle key={i} cx={(i % cols) * 10 + 5} cy={Math.floor(i / cols) * 10 + 5} r={cols > 20 ? 3.4 : 3.8} fill={tone(i)} className="transition-[fill] duration-500" style={{ transitionDelay: `${Math.min(400, i)}ms` }} />
         ))}
       </svg>
-      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+      <div className="flex min-w-0 flex-1 basis-40 flex-wrap gap-x-6 gap-y-3">
         {(real ? props.groups : props.model ? [{ label: `“${props.model.label}”`, count: props.model.count }] : []).map((g, n) => (
           <div key={g.label} className="min-w-0">
             <div className="tnum text-num font-semibold leading-tight">{g.count.toLocaleString("en-US")}<span className="text-[13px] font-normal text-fg-3"> of {props.total.toLocaleString("en-US")}</span></div>
-            <div className="flex items-center gap-1.5 text-[12.5px] text-fg-3"><span className="size-2 rounded-full" style={{ background: real ? swatch(n, g) : "var(--fg-2)" }} />{g.label}</div>
+            <div className="flex items-center gap-1.5 text-[12.5px] text-fg-3"><span className="size-2 shrink-0 rounded-full" style={{ background: real ? swatch(n, g) : "var(--fg-2)" }} />{g.label}</div>
           </div>
         ))}
+      </div>
       </div>
       <Caption text={props.caption} show={real} />
     </section>
@@ -339,7 +358,7 @@ export function Trace({ props }: { props: P<"Trace"> }) {
           <button type="button" disabled={i === last} onClick={() => setI(i + 1)} className="press rounded-full px-2.5 py-1 hover:bg-surface disabled:opacity-30" aria-label="Next line">↓</button>
         </span>
       </div>
-      <dl key={i} className="mt-2 border-b border-line">
+      <dl key={i} className="rows-end mt-2">
         {step.vars.map((v) => {
           const changed = prev.get(v.name) !== v.value;
           return (

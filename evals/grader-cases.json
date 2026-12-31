@@ -1,0 +1,11 @@
+{
+  "about": "Known answers for the own-words grader, on the public example cards. Each case is a learner's one or two sentences and the verdict a fair grader gives. Used by test/cards.test.ts (through a stub command) and by evals/grader.ts (through a real explainer).",
+  "cases": [
+    { "cardId": "compound-growth-multiplies", "expect": "right", "answer": "Each year's 7% is paid on the whole balance, past gains included, so the growth multiplies instead of adding the same amount every year." },
+    { "cardId": "compound-growth-multiplies", "expect": "wrong", "answer": "You get 7% of what you started with every year, so after 30 years it roughly triples." },
+    { "cardId": "https-hides-page-not-site", "expect": "right", "answer": "HTTPS encrypts the request and the page, so the path, search terms and contents are hidden, but the site's name still shows in the DNS lookup and the TLS hello." },
+    { "cardId": "https-hides-page-not-site", "expect": "wrong", "answer": "HTTPS hides which website I'm visiting, so my network can't see anything about where I go." },
+    { "cardId": "seasons-tilt-not-distance", "expect": "right", "answer": "Earth's axis is tilted and keeps pointing the same way, so each half takes turns leaning toward the sun and getting more direct rays." },
+    { "cardId": "seasons-tilt-not-distance", "expect": "wrong", "answer": "Summer happens when Earth is closer to the sun, because its orbit is a long oval." }
+  ]
+}

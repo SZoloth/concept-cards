@@ -12,6 +12,7 @@ await build({
   platform: "node",
   format: "esm",
   target: "node20",
+  minify: true,
   outfile,
   banner: { js: "#!/usr/bin/env node\nimport { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: "warning",

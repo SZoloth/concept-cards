@@ -1,0 +1,402 @@
+{
+  "id": "delays-make-stocks-swing",
+  "concept": "Delays make stocks swing",
+  "domain": "Systems",
+  "topic": "Systems thinking",
+  "judgment": "none",
+  "misconceptions": [
+    {
+      "id": "flows-react-instantly",
+      "statement": "A correction moves a stock straight to its target, with no overshoot."
+    },
+    {
+      "id": "parameters-fix-systems",
+      "statement": "Setting a different target number stops a swing."
+    },
+    {
+      "id": "add-inflow-only",
+      "statement": "The only way to raise a stock is to push more into it."
+    },
+    {
+      "id": "all-loops-stabilize",
+      "statement": "A loop that corrects itself always settles down."
+    }
+  ],
+  "correct": "When a correction arrives late, the manager keeps correcting for a gap that is already being filled. The stock then swings past its target both ways. Shorten the delay, or count what is already on the way.",
+  "evidence": {
+    "quote": "The shelf keeps running out, so I order more every time it looks low.",
+    "source": "public example card"
+  },
+  "sources": [
+    {
+      "label": "Donella Meadows: Leverage Points, Places to Intervene in a System (delays in feedback loops)",
+      "url": "https://donellameadows.org/archives/leverage-points-places-to-intervene-in-a-system/"
+    }
+  ],
+  "createdAt": "2026-12-30T21:00:00.000Z",
+  "spec": {
+    "root": "card",
+    "elements": {
+      "card": {
+        "type": "Beats",
+        "props": {},
+        "children": [
+          "claim",
+          "predict",
+          "sim",
+          "loop",
+          "reframe",
+          "check"
+        ]
+      },
+      "claim": {
+        "type": "Claim",
+        "props": {
+          "quote": "The shelf keeps running out, so I order more every time it looks low.",
+          "setup": "Follow one warehouse for 40 weeks. Every truck takes 5 weeks to arrive."
+        },
+        "children": []
+      },
+      "predict": {
+        "type": "Choice",
+        "props": {
+          "role": "predict",
+          "question": "Sales rise from 10 to 14 boxes a week and stay there. The manager orders more whenever the shelf is below 60. What does the shelf do?",
+          "options": [
+            {
+              "text": "It runs low, then overflows, then runs low again",
+              "correct": true,
+              "why": "Each order answers today's shelf but lands 5 weeks later, on a shelf that has changed."
+            },
+            {
+              "text": "It dips once, then climbs back to 60 and stays",
+              "correct": false,
+              "why": "That needs trucks that arrive at once. These take 5 weeks.",
+              "misconception": "flows-react-instantly"
+            },
+            {
+              "text": "It swings at first, then every loop like this settles",
+              "correct": false,
+              "why": "A loop with a long delay can keep swinging. This one swings wider each time.",
+              "misconception": "all-loops-stabilize"
+            }
+          ]
+        },
+        "children": []
+      },
+      "sim": {
+        "type": "Interactive",
+        "props": {
+          "title": "One warehouse, 40 weeks (illustrative numbers)",
+          "html": "<style>\n.top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}\n.big{font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1}\n.big b{color:var(--accent);font-weight:600}\nsmall{font-size:inherit}\n.dim{color:var(--fg-3);font-size:12.5px}\n#road{display:flex;align-items:flex-end;gap:10px;margin:14px 0 4px;height:104px}\n#trucks{flex:1;display:flex;align-items:flex-end;gap:4px;height:100%;border-bottom:1px solid var(--line-strong);min-width:0}\n.slot{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}\n.load{width:100%;max-width:44px;border-radius:4px 4px 0 0;background:var(--fg-3);opacity:.55;transition:height 160ms var(--ease-out)}\n.slot span{font-size:11px;color:var(--fg-3);line-height:1.3}\n#shelf{position:relative;width:26%;max-width:112px;height:100%;border:1px solid var(--line-strong);border-top:0;border-radius:0 0 8px 8px;overflow:hidden}\n#fill{position:absolute;inset:auto 0 0;background:var(--accent);transition:height 160ms var(--ease-out)}\n#goal{position:absolute;left:0;right:0;border-top:1.5px dashed var(--fg-2)}\n.under{display:flex;gap:10px}\n.under :first-child{flex:1}\n.under :last-child{width:26%;max-width:112px;text-align:center}\n#chart{display:block;width:calc(100% - 22px);height:112px;margin:14px 11px 0;touch-action:none;cursor:ew-resize}\n.levers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:4px 20px;margin-top:10px}\n.lever{display:grid;grid-template-columns:1fr auto;font-size:13px;color:var(--fg-2)}\n.lever output{color:var(--fg);font-weight:600}\n.lever input{grid-column:1/-1}\n#count{width:100%;margin-top:6px}\n@media(min-width:360px){#count{width:auto}}\n</style>\n<div class=\"top\"><div class=\"big tnum\" id=\"says\" aria-live=\"polite\"></div></div>\n<div id=\"road\" aria-hidden=\"true\"><div id=\"trucks\"></div><div id=\"shelf\"><div id=\"fill\"></div><div id=\"goal\"></div></div></div>\n<div class=\"under dim tnum\"><span id=\"way\"></span><span id=\"now\"></span></div>\n<svg id=\"chart\" preserveAspectRatio=\"none\" viewBox=\"0 0 400 112\" aria-hidden=\"true\">\n<path id=\"old\" fill=\"none\" stroke=\"var(--fg-3)\" stroke-width=\"1.5\" opacity=\".6\" vector-effect=\"non-scaling-stroke\"/>\n<path id=\"aim\" fill=\"none\" stroke=\"var(--fg-2)\" stroke-width=\"1.5\" stroke-dasharray=\"5 5\" vector-effect=\"non-scaling-stroke\"/>\n<path id=\"line\" fill=\"none\" stroke=\"var(--accent)\" stroke-width=\"3\" stroke-linejoin=\"round\" vector-effect=\"non-scaling-stroke\"/>\n<path id=\"cut\" stroke=\"var(--fg-3)\" stroke-width=\"1\" vector-effect=\"non-scaling-stroke\"/>\n</svg>\n<label class=\"lever tnum\" for=\"week\"><span class=\"dim\">Week <small>(sales rise in week 5)</small></span><output id=\"weekOut\"></output><input id=\"week\" type=\"range\" min=\"1\" max=\"40\" value=\"26\"></label>\n<div class=\"levers\">\n<label class=\"lever tnum\" for=\"delay\"><span>Shipping time</span><output id=\"delayOut\"></output><input id=\"delay\" type=\"range\" min=\"1\" max=\"6\" value=\"5\"></label>\n<label class=\"lever tnum\" for=\"target\"><span>Shelf target</span><output id=\"targetOut\"></output><input id=\"target\" type=\"range\" min=\"40\" max=\"120\" step=\"10\" value=\"60\"></label>\n</div>\n<button id=\"count\" type=\"button\" aria-pressed=\"false\">Count boxes on the way</button>\n<script>\nconst $ = (id) => document.getElementById(id);\nconst WEEKS = 40, TOP = 260, H = 112;\nlet count = false, shown = null, before = null;\n\n// Each week: today's truck lands, customers buy, then the manager orders sales plus half the gap to the target.\nfunction run(delay, target, count) {\n  const orders = [], weeks = [], sent = (t) => (t < 0 ? 10 : orders[t]);\n  let shelf = target;\n  for (let t = 0; t < WEEKS; t++) {\n    const sales = t < 4 ? 10 : 14;\n    shelf = Math.max(0, shelf + sent(t - delay) - sales);\n    const trucks = [];\n    for (let k = 1; k < delay; k++) trucks.push(sent(t - k));\n    const extra = count ? trucks.reduce((a, b) => a + b, 0) - sales * (delay - 1) : 0;\n    const order = Math.max(0, Math.round(sales + (target - shelf - extra) / 2));\n    orders.push(order);\n    weeks.push({ shelf, trucks: [order, ...trucks], order });\n  }\n  return weeks;\n}\nconst y = (v) => H - 3 - (v / TOP) * (H - 8);\nconst path = (weeks) => weeks.map((w, i) => (i ? \"L\" : \"M\") + ((i / (WEEKS - 1)) * 400).toFixed(1) + \" \" + y(w.shelf).toFixed(1)).join(\"\");\n\nfunction draw() {\n  const delay = +$(\"delay\").value, target = +$(\"target\").value, at = +$(\"week\").value - 1;\n  const weeks = run(delay, target, count), key = [delay, target, count].join();\n  if (shown && shown.key !== key) before = shown.path;\n  shown = { key, path: path(weeks) };\n  const levels = weeks.slice(4).map((w) => w.shelf), lo = Math.min(...levels), hi = Math.max(...levels), w = weeks[at];\n  $(\"says\").innerHTML = \"The shelf swings from <b>\" + lo + \"</b> to <b>\" + hi + \"</b> boxes\";\n  $(\"line\").setAttribute(\"d\", shown.path);\n  $(\"old\").setAttribute(\"d\", before || \"\");\n  $(\"aim\").setAttribute(\"d\", \"M0 \" + y(target) + \"L400 \" + y(target));\n  const x = (at / (WEEKS - 1)) * 400;\n  $(\"cut\").setAttribute(\"d\", \"M\" + x + \" 0L\" + x + \" \" + H);\n  $(\"trucks\").innerHTML = w.trucks.map((n) => '<div class=\"slot\"><span>' + n + '</span><div class=\"load\" style=\"height:' + Math.min(80, n * 1.1) + '%\"></div></div>').join(\"\");\n  $(\"fill\").style.height = Math.min(100, (w.shelf / TOP) * 100) + \"%\";\n  $(\"goal\").style.bottom = (target / TOP) * 100 + \"%\";\n  $(\"way\").textContent = w.trucks.reduce((a, b) => a + b, 0) + \" on the way, \" + w.order + \" of them ordered this week\";\n  $(\"now\").textContent = w.shelf + \" on the shelf\";\n  $(\"weekOut\").textContent = at + 1;\n  $(\"delayOut\").textContent = delay + (delay > 1 ? \" weeks\" : \" week\");\n  $(\"targetOut\").textContent = target;\n  cards.report({ \"shipping weeks\": delay, \"shelf target\": target, \"counts the road\": count, \"lowest shelf\": lo, \"highest shelf\": hi, \"week shown\": at + 1 });\n}\n// The lesson's four moments, all in the warehouse as it starts out. The week runs to each one, so the learner sees it build.\nconst MOMENTS = [5, 9, 18, 26], still = matchMedia(\"(prefers-reduced-motion: reduce)\").matches;\nlet turn = 0;\ncards.onStep((i) => {\n  $(\"delay\").value = 5; $(\"target\").value = 60; count = false; $(\"count\").setAttribute(\"aria-pressed\", false);\n  for (const id of [\"delay\", \"target\"]) $(id).dispatchEvent(new Event(\"input\"));\n  before = null;\n  const from = i ? MOMENTS[i - 1] : 1, to = MOMENTS[i], mine = ++turn, start = performance.now();\n  const tick = (now) => {\n    if (mine !== turn) return;\n    const t = still ? 1 : Math.min(1, (now - start) / 900);\n    $(\"week\").value = Math.round(from + (to - from) * t);\n    $(\"week\").dispatchEvent(new Event(\"input\", { bubbles: true }));\n    if (t < 1) requestAnimationFrame(tick);\n  };\n  requestAnimationFrame(tick);\n});\nfor (const id of [\"week\", \"delay\", \"target\"]) $(id).addEventListener(\"input\", (e) => { if (e.isTrusted) turn++; draw(); });\n$(\"count\").addEventListener(\"click\", () => { count = !count; $(\"count\").setAttribute(\"aria-pressed\", count); draw(); });\nconst scrub = (e) => {\n  turn++;\n  const r = $(\"chart\").getBoundingClientRect();\n  $(\"week\").value = Math.round(1 + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (WEEKS - 1));\n  $(\"week\").dispatchEvent(new Event(\"input\", { bubbles: true }));\n};\n$(\"chart\").addEventListener(\"pointerdown\", (e) => { $(\"chart\").setPointerCapture(e.pointerId); scrub(e); });\n$(\"chart\").addEventListener(\"pointermove\", (e) => { if (e.buttons) scrub(e); });\ndraw();\n</script>",
+          "height": 440,
+          "alt": "A shelf of boxes, the trucks on their way to it, and a line of the shelf's level over 40 weeks. With a 5-week delay the level swings from 14 to 136 boxes. A higher target moves the swing up. A shorter delay, or counting the boxes on the way, flattens it.",
+          "steps": [
+            {
+              "label": "A careful order",
+              "body": "Sales rise from 10 to 14 boxes, and the shelf drops to 56. So the manager orders 16: the 14 that sold, plus half of the gap to 60. That is a sensible order."
+            },
+            {
+              "label": "The gap stays",
+              "body": "The first bigger truck only lands next week. Until then each week shows a gap, so the manager orders for it again. The shelf is down to 40, and 100 boxes are on the road."
+            },
+            {
+              "label": "It all lands",
+              "body": "Now the trucks arrive one after another. The shelf passes 60 and reaches 90, so the manager orders nothing. That empties the road."
+            },
+            {
+              "label": "Round again",
+              "body": "With few boxes on the road, few arrive. The shelf falls to 14 and the road fills to 154. No single order was careless. Your turn: two controls calm the swing, and one only moves it."
+            }
+          ]
+        },
+        "children": []
+      },
+      "loop": {
+        "type": "Loop",
+        "props": {
+          "title": "Where the wait sits",
+          "nodes": [
+            {
+              "id": "shelf",
+              "label": "Shelf level"
+            },
+            {
+              "id": "order",
+              "label": "New order"
+            },
+            {
+              "id": "road",
+              "label": "On the way"
+            }
+          ],
+          "edges": [
+            {
+              "from": "shelf",
+              "to": "order",
+              "label": "low: order more",
+              "sign": "-"
+            },
+            {
+              "from": "order",
+              "to": "road",
+              "label": "loads trucks",
+              "sign": "+"
+            },
+            {
+              "from": "road",
+              "to": "shelf",
+              "label": "5 weeks later",
+              "sign": "+"
+            }
+          ],
+          "model": {
+            "edges": [
+              {
+                "from": "shelf",
+                "to": "order",
+                "label": "low: order more"
+              },
+              {
+                "from": "order",
+                "to": "shelf",
+                "label": "fills it now"
+              }
+            ]
+          },
+          "caption": "The manager looks at the shelf and never at the road. So the same gap gets filled five times."
+        },
+        "children": []
+      },
+      "reframe": {
+        "type": "Reframe",
+        "props": {
+          "statement": "A **late correction** keeps correcting a gap that is already being filled.",
+          "stats": [
+            {
+              "label": "5-week delay",
+              "value": "14 to 136"
+            },
+            {
+              "label": "Target raised to 100",
+              "value": "54 to 176"
+            },
+            {
+              "label": "Counting the road",
+              "value": "40 to 60",
+              "accent": true
+            }
+          ],
+          "detail": "Lowest and highest shelf level after sales rise. Same warehouse, one change at a time."
+        },
+        "children": []
+      },
+      "check": {
+        "type": "Choice",
+        "props": {
+          "role": "check",
+          "explain": true,
+          "question": "A support team hires whenever its queue looks long. New people need 4 months of training. The team swings between swamped and idle. What calms it most?",
+          "options": [
+            {
+              "text": "Subtract the people already in training before each hiring decision",
+              "correct": true,
+              "why": "The trainees are this team's boxes on the road. Counting them stops the second and third round of hiring."
+            },
+            {
+              "text": "Set a lower limit for the queue length",
+              "correct": false,
+              "why": "A new target moves the swing. The 4 months between hiring and help stay the same.",
+              "misconception": "parameters-fix-systems"
+            },
+            {
+              "text": "Hire faster each time the queue grows, so help arrives at once",
+              "correct": false,
+              "why": "Training still takes 4 months, so the extra people land together and too late.",
+              "misconception": "flows-react-instantly"
+            },
+            {
+              "text": "Leave it alone, because a queue that triggers hiring evens out",
+              "correct": false,
+              "why": "A correcting loop evens out when it is quick. This one waits 4 months.",
+              "misconception": "all-loops-stabilize"
+            }
+          ]
+        },
+        "children": []
+      }
+    }
+  },
+  "terms": [
+    {
+      "term": "stock",
+      "aliases": [
+        "stocks"
+      ],
+      "plain": "An amount that builds up and drains, which you can count at any moment.",
+      "example": "Boxes on a shelf, people on a team, or money in an account.",
+      "why": "The shelf is the stock here. The boxes on the road are a second stock that the manager forgets.",
+      "contrast": "A flow is a rate, such as boxes sold each week."
+    },
+    {
+      "term": "delay",
+      "aliases": [
+        "delays"
+      ],
+      "plain": "The wait between an action and its effect.",
+      "example": "You order on Monday and the truck comes five weeks later.",
+      "why": "The wait sits inside the loop, so the manager reacts to old news."
+    },
+    {
+      "term": "overshoot",
+      "aliases": [
+        "overshoots"
+      ],
+      "plain": "Going past the target because the correction keeps arriving.",
+      "example": "You turn the shower to hot, wait, turn it again, and then it burns."
+    }
+  ],
+  "scenario": {
+    "title": "The week the manager checks the road",
+    "steps": [
+      {
+        "time": "8:00",
+        "text": "Ana counts 14 boxes on the shelf. The target is 60, so her sheet says to order 37."
+      },
+      {
+        "time": "8:10",
+        "text": "She adds one column to the sheet: boxes ordered and not yet here. It says 117."
+      },
+      {
+        "time": "8:15",
+        "text": "At 14 sales a week, 117 boxes last 8 weeks. She orders nothing."
+      },
+      {
+        "time": "Week 5",
+        "text": "The trucks land. The shelf fills once, and no second wave follows."
+      }
+    ]
+  },
+  "deeper": {
+    "title": "Why does a careful manager make it worse?",
+    "sections": [
+      {
+        "label": "What the manager can't see",
+        "body": "The rule sounds careful. Each week the manager replaces what was sold, plus half of the gap between the shelf and the target of 60.\n\nThe trouble is what the rule leaves out. An order placed today changes nothing on the shelf for five weeks. So next week the gap is still there, and the manager orders for it **again**. By the time the first truck lands, five orders have answered the same gap.\n\nThen the trucks arrive one after another. The shelf fills past 60, the manager stops ordering, and the road empties. Five weeks of no orders become five weeks of no deliveries, and the shelf runs down again."
+      },
+      {
+        "label": "Worked by hand",
+        "body": "In week 26 the shelf holds 14 boxes. The gap is 60 − 14 = 46, and half of it is 23. Add 14 for this week's sales, and the order is 37.\n\nBut 117 boxes were already on the road that morning. At 14 sales a week that is more than eight weeks of cover. The order of 37 is one the warehouse never needed, and it helps push the shelf to 136 eight weeks later.",
+        "table": {
+          "head": [
+            "Week",
+            "Shelf",
+            "On the way",
+            "Ordered"
+          ],
+          "rows": [
+            [
+              "9",
+              "40",
+              "100",
+              "24"
+            ],
+            [
+              "12",
+              "52",
+              "108",
+              "18"
+            ],
+            [
+              "18",
+              "90",
+              "15",
+              "0"
+            ],
+            [
+              "26",
+              "14",
+              "154",
+              "37"
+            ],
+            [
+              "34",
+              "136",
+              "7",
+              "0"
+            ]
+          ],
+          "caption": "The 5-week delay and the target of 60. \"On the way\" includes that week's order."
+        }
+      },
+      {
+        "label": "Why the target doesn't help",
+        "body": "Raise the target to 100 and the shelf runs from 54 to 176. It no longer comes close to empty, so it can look like a fix. The swing is still 122 boxes wide, the same as before, and now you pay to store more of them.\n\nThe target says where the manager aims. The delay decides how far past it the shelf goes."
+      },
+      {
+        "label": "Where the idea stops holding",
+        "body": "A delay alone doesn't cause a swing. It has to sit inside a loop that reacts to it. If the manager ordered 14 boxes every week and never looked at the shelf, trucks could take a year and nothing would swing.\n\nReacting more gently also calms the shelf. Close a tenth of the gap each week in place of half, and the shelf only dips to 40 and climbs back, even with the 5-week delay. The price is time. It gets back to 60 in week 24. The manager who counts the road is there by week 14.\n\nAnd one dip stays whatever you do. Sales rise by 4 a week, and the first bigger truck needs five weeks to land. So the shelf must drop by about 20, from 60 to 40, even for a manager who counts the road."
+      }
+    ]
+  },
+  "retests": [
+    {
+      "role": "check",
+      "question": "The water in a hotel shower takes 30 seconds to change. A guest keeps turning the tap and goes from freezing to burning. Why?",
+      "options": [
+        {
+          "text": "He turns it again before the first turn has reached him",
+          "correct": true,
+          "why": "Each turn is still on its way through the pipe when he makes the next one."
+        },
+        {
+          "text": "He picked the wrong temperature to aim for",
+          "correct": false,
+          "why": "Any temperature he aims for gets the same swing while the pipe is slow.",
+          "misconception": "parameters-fix-systems"
+        },
+        {
+          "text": "The tap acts at once, so the boiler must be broken",
+          "correct": false,
+          "why": "The tap acts after 30 seconds. That wait is enough to explain it.",
+          "misconception": "flows-react-instantly"
+        },
+        {
+          "text": "He stopped too early, since turning always settles it",
+          "correct": false,
+          "why": "More turning during the wait adds to the swing.",
+          "misconception": "all-loops-stabilize"
+        }
+      ]
+    },
+    {
+      "role": "check",
+      "question": "A gym signs up 40% more people each month, yet its member count stays flat. Which reading fits?",
+      "options": [
+        {
+          "text": "As many people now leave each month as join",
+          "correct": true,
+          "why": "A stock moves by what comes in minus what goes out."
+        },
+        {
+          "text": "It needs even more sign-ups, the one thing that raises the count",
+          "correct": false,
+          "why": "Fewer people leaving raises the count just as well.",
+          "misconception": "add-inflow-only"
+        },
+        {
+          "text": "The monthly sign-up goal is set too low",
+          "correct": false,
+          "why": "A higher goal changes nothing while people leave as fast as they join.",
+          "misconception": "parameters-fix-systems"
+        },
+        {
+          "text": "The count is late, since sign-ups always show up at once",
+          "correct": false,
+          "why": "If they showed up at once, the count would have moved.",
+          "misconception": "flows-react-instantly"
+        }
+      ]
+    }
+  ]
+}

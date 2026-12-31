@@ -3,28 +3,69 @@
   "concept": "HTTPS hides the page, not the site",
   "domain": "Web",
   "topic": "How the web works",
+  "judgment": "none",
   "misconceptions": [
-    { "id": "https-hides-site", "statement": "HTTPS hides which website I'm visiting from my network." },
-    { "id": "path-visible", "statement": "My network can see the full address of an HTTPS page, path and search terms included." },
-    { "id": "contents-readable", "statement": "My network can read what I type into an HTTPS page." },
-    { "id": "dns-encrypted-too", "statement": "HTTPS also encrypts the lookup that finds the site's address." }
+    {
+      "id": "https-hides-site",
+      "statement": "HTTPS hides which website I'm visiting from my network."
+    },
+    {
+      "id": "path-visible",
+      "statement": "My network can see the full address of an HTTPS page, path and search terms included."
+    },
+    {
+      "id": "contents-readable",
+      "statement": "My network can read what I type into an HTTPS page."
+    },
+    {
+      "id": "dns-encrypted-too",
+      "statement": "HTTPS also encrypts the lookup that finds the site's address."
+    }
   ],
-  "correct": "HTTPS encrypts the HTTP request and response, so the path, search terms and page contents are hidden. The site's name usually still shows: in the plain-text DNS lookup and in the SNI field of the TLS hello, unless encrypted DNS and Encrypted Client Hello (ECH) are in use.",
+  "correct": "HTTPS encrypts the HTTP request and response, so the path, search terms and page contents are hidden. The site's name usually still shows, in the plain-text DNS lookup and in the SNI field of the TLS hello. Encrypted DNS and Encrypted Client Hello (ECH) together hide both.",
   "evidence": {
     "quote": "It's HTTPS, so the café Wi-Fi can't tell which site I'm on, right?",
     "source": "Demo card (illustrative learner quote)"
   },
   "sources": [
-    { "label": "Cloudflare Learning: What is SNI? (hostname sent in the Client Hello)", "url": "https://www.cloudflare.com/learning/ssl/what-is-sni/" },
-    { "label": "Cloudflare Learning: DNS over TLS vs. DNS over HTTPS (DNS queries are plaintext by default)", "url": "https://www.cloudflare.com/learning/dns/dns-over-tls/" },
-    { "label": "Cloudflare Learning: What is HTTPS?", "url": "https://www.cloudflare.com/learning/ssl/what-is-https/" },
-    { "label": "IETF RFC 9849: TLS Encrypted Client Hello", "url": "https://www.rfc-editor.org/rfc/rfc9849.html" }
+    {
+      "label": "Cloudflare Learning: What is SNI? (hostname sent in the Client Hello)",
+      "url": "https://www.cloudflare.com/learning/ssl/what-is-sni/"
+    },
+    {
+      "label": "Cloudflare Learning: DNS over TLS vs. DNS over HTTPS (DNS queries are plaintext by default)",
+      "url": "https://www.cloudflare.com/learning/dns/dns-over-tls/"
+    },
+    {
+      "label": "Cloudflare Learning: What is HTTPS?",
+      "url": "https://www.cloudflare.com/learning/ssl/what-is-https/"
+    },
+    {
+      "label": "IETF RFC 9849: TLS Encrypted Client Hello",
+      "url": "https://www.rfc-editor.org/rfc/rfc9849.html"
+    },
+    {
+      "label": "MDN Glossary: HTTPS (an encrypted version of HTTP, so plain HTTP is not encrypted)",
+      "url": "https://developer.mozilla.org/en-US/docs/Glossary/HTTPS"
+    }
   ],
   "createdAt": "2026-12-09T20:00:00.000Z",
   "spec": {
     "root": "card",
     "elements": {
-      "card": { "type": "Beats", "props": {}, "children": ["claim", "predict", "flow", "steps", "reframe", "check"] },
+      "card": {
+        "type": "Beats",
+        "props": {},
+        "children": [
+          "claim",
+          "predict",
+          "flow",
+          "steps",
+          "compare",
+          "reframe",
+          "check"
+        ]
+      },
       "claim": {
         "type": "Claim",
         "props": {
@@ -38,10 +79,29 @@
           "role": "predict",
           "question": "On café Wi-Fi you open https://clinic.example/results/42. With default settings, what can the café network read?",
           "options": [
-            { "text": "clinic.example, but not /results/42", "correct": true, "why": "The name travels in plain text twice: in the DNS lookup and in the TLS hello. The path is encrypted." },
-            { "text": "Nothing: the whole visit is encrypted", "correct": false, "misconception": "https-hides-site", "why": "The DNS lookup and the TLS hello both carry the site's name before encryption starts." },
-            { "text": "The full address, /results/42 included", "correct": false, "misconception": "path-visible", "why": "The path is part of the HTTP request, which travels encrypted." },
-            { "text": "The results page you're looking at", "correct": false, "misconception": "contents-readable", "why": "The page comes back encrypted. The café sees scrambled bytes." }
+            {
+              "text": "clinic.example, but not /results/42",
+              "correct": true,
+              "why": "The name travels in plain text twice: in the DNS lookup and in the TLS hello. The path is encrypted."
+            },
+            {
+              "text": "Nothing: the whole visit is encrypted",
+              "correct": false,
+              "misconception": "https-hides-site",
+              "why": "The DNS lookup and the TLS hello both carry the site's name before encryption starts."
+            },
+            {
+              "text": "The full address, /results/42 included",
+              "correct": false,
+              "misconception": "path-visible",
+              "why": "The path is part of the HTTP request, which travels encrypted."
+            },
+            {
+              "text": "The results page you're looking at",
+              "correct": false,
+              "misconception": "contents-readable",
+              "why": "The page comes back encrypted. The café sees scrambled bytes."
+            }
           ]
         }
       },
@@ -51,23 +111,62 @@
           "title": "One visit, as the café network sees it",
           "values": false,
           "nodes": [
-            { "id": "laptop", "label": "Your laptop" },
-            { "id": "wifi", "label": "Café Wi-Fi", "note": "reads the name" },
-            { "id": "dns", "label": "DNS resolver", "note": "plain by default" },
-            { "id": "site", "label": "clinic.example", "note": "decrypts request" }
+            {
+              "id": "laptop",
+              "label": "Your laptop"
+            },
+            {
+              "id": "wifi",
+              "label": "Café Wi-Fi",
+              "note": "reads the name"
+            },
+            {
+              "id": "dns",
+              "label": "DNS resolver",
+              "note": "plain by default"
+            },
+            {
+              "id": "site",
+              "label": "clinic.example",
+              "note": "decrypts request"
+            }
           ],
           "edges": [
-            { "from": "laptop", "to": "wifi", "value": 1, "label": "every packet" },
-            { "from": "wifi", "to": "dns", "value": 1, "label": "lookup: the name" },
-            { "from": "wifi", "to": "site", "value": 1, "label": "named, then sealed" }
+            {
+              "from": "laptop",
+              "to": "wifi",
+              "value": 1,
+              "label": "every packet"
+            },
+            {
+              "from": "wifi",
+              "to": "dns",
+              "value": 1,
+              "label": "lookup: the name"
+            },
+            {
+              "from": "wifi",
+              "to": "site",
+              "value": 1,
+              "label": "named, then sealed"
+            }
           ],
           "focus": "wifi",
           "model": {
             "focus": "wifi",
             "note": "sees nothing?",
             "edges": [
-              { "from": "laptop", "to": "wifi", "label": "every packet", "holds": true },
-              { "from": "wifi", "to": "site", "label": "sealed, name too" }
+              {
+                "from": "laptop",
+                "to": "wifi",
+                "label": "every packet",
+                "holds": true
+              },
+              {
+                "from": "wifi",
+                "to": "site",
+                "label": "sealed, name too"
+              }
             ]
           },
           "caption": "The café relays every packet. The DNS lookup and the TLS hello both carry the site's name in plain text. The path and the page travel encrypted."
@@ -78,11 +177,26 @@
         "props": {
           "title": "What leaves your laptop, in order",
           "steps": [
-            { "label": "DNS lookup", "body": "Your laptop asks for clinic.example's IP address. By default the question travels in plain text." },
-            { "label": "TLS hello", "body": "The first handshake message names clinic.example in its SNI field, so the server can pick the right certificate." },
-            { "label": "Keys agreed", "body": "The handshake finishes. Everything after this point is encrypted." },
-            { "label": "Request", "body": "GET /results/42 and its headers travel encrypted. The café sees scrambled bytes." },
-            { "label": "Response", "body": "The page comes back encrypted too. Only your laptop and the site can read it." }
+            {
+              "label": "DNS lookup",
+              "body": "Your laptop asks for clinic.example's IP address. By default the question travels in plain text."
+            },
+            {
+              "label": "TLS hello",
+              "body": "The first handshake message names clinic.example in its SNI field, so the server can pick the right certificate."
+            },
+            {
+              "label": "Keys agreed",
+              "body": "The handshake finishes. Everything after this point is encrypted."
+            },
+            {
+              "label": "Request",
+              "body": "GET /results/42 and its headers travel encrypted. The café sees scrambled bytes."
+            },
+            {
+              "label": "Response",
+              "body": "The page comes back encrypted too. Only your laptop and the site can read it."
+            }
           ]
         }
       },
@@ -90,9 +204,20 @@
         "type": "Reframe",
         "props": {
           "stats": [
-            { "label": "Site name", "value": "Visible" },
-            { "label": "Path", "value": "Encrypted", "accent": true },
-            { "label": "Page contents", "value": "Encrypted", "accent": true }
+            {
+              "label": "Site name",
+              "value": "Visible"
+            },
+            {
+              "label": "Path",
+              "value": "Encrypted",
+              "accent": true
+            },
+            {
+              "label": "Page contents",
+              "value": "Encrypted",
+              "accent": true
+            }
           ],
           "statement": "HTTPS encrypts **the path and the page**; the site's name usually still shows.",
           "detail": "Encrypted DNS plus Encrypted Client Hello (ECH) can hide the name too, though the server's IP address can still hint at it."
@@ -104,35 +229,196 @@
           "role": "check",
           "question": "You search a health forum over HTTPS on your employer's network, which uses ordinary DNS and no ECH. What can the network learn?",
           "options": [
-            { "text": "Which forum, but not your search terms", "correct": true, "why": "The forum's name shows in the DNS lookup and the TLS hello. The search terms are in the encrypted request." },
-            { "text": "Nothing at all: HTTPS hides the whole visit", "correct": false, "misconception": "https-hides-site", "why": "The DNS lookup and the TLS hello both name the forum in plain text." },
-            { "text": "The full address, search terms included", "correct": false, "misconception": "path-visible", "why": "Search terms sit in the path or body of the request, which is encrypted." },
-            { "text": "Every word you type into the search box", "correct": false, "misconception": "contents-readable", "why": "What you type travels inside the encrypted connection." }
-          ]
+            {
+              "text": "Which forum, but not your search terms",
+              "correct": true,
+              "why": "The forum's name shows in the DNS lookup and the TLS hello. The search terms are in the encrypted request."
+            },
+            {
+              "text": "Nothing at all: HTTPS hides the whole visit",
+              "correct": false,
+              "misconception": "https-hides-site",
+              "why": "The DNS lookup and the TLS hello both name the forum in plain text."
+            },
+            {
+              "text": "The full address, search terms included",
+              "correct": false,
+              "misconception": "path-visible",
+              "why": "Search terms sit in the path or body of the request, which is encrypted."
+            },
+            {
+              "text": "Every word you type into the search box",
+              "correct": false,
+              "misconception": "contents-readable",
+              "why": "What you type travels inside the encrypted connection."
+            }
+          ],
+          "explain": true
+        }
+      },
+      "compare": {
+        "type": "Compare",
+        "props": {
+          "title": "What a coffee-shop Wi-Fi owner sees",
+          "a": {
+            "label": "Plain HTTP",
+            "note": "Nothing is encrypted."
+          },
+          "b": {
+            "label": "HTTPS",
+            "note": "The request and the page are encrypted."
+          },
+          "rows": [
+            {
+              "label": "Site name",
+              "a": "clinic.example",
+              "b": "clinic.example",
+              "accent": true
+            },
+            {
+              "label": "Page path",
+              "a": "/results/42",
+              "b": "Scrambled bytes"
+            },
+            {
+              "label": "Page contents",
+              "a": "Readable",
+              "b": "Scrambled bytes"
+            }
+          ],
+          "model": {
+            "label": "HTTPS hides everything",
+            "rows": [
+              "Hidden",
+              "Hidden",
+              "Hidden"
+            ]
+          },
+          "caption": "The name shows either way. HTTPS hides what comes after it."
         }
       }
     }
   },
+  "terms": [
+    {
+      "term": "DNS",
+      "plain": "The internet's phone book: it turns a site's name into the number computers use to reach it.",
+      "example": "Before your laptop loads clinic.example, it asks a DNS server where clinic.example lives.",
+      "why": "The DNS question names the site, and by default anyone on the network can read it."
+    },
+    {
+      "term": "IP address",
+      "plain": "The number that tells the network where to deliver data, like a street address for a computer.",
+      "example": "clinic.example might live at 203.0.113.7."
+    },
+    {
+      "term": "TLS",
+      "plain": "The encryption that puts the S in HTTPS. Browser and site agree on a secret key, then scramble everything after.",
+      "example": "The padlock in the address bar means a TLS connection is up."
+    },
+    {
+      "term": "SNI",
+      "plain": "A field in the first TLS message where the browser names the site it wants, before encryption starts.",
+      "example": "A café router can read \"clinic.example\" in the SNI even though the page is encrypted.",
+      "why": "It is why the site's name still shows under HTTPS."
+    },
+    {
+      "term": "ECH",
+      "aliases": [
+        "Encrypted Client Hello"
+      ],
+      "plain": "Encrypted Client Hello: a newer TLS feature that hides the SNI too.",
+      "example": "With ECH and encrypted DNS on, the café sees only the hosting company's address."
+    },
+    {
+      "term": "GET",
+      "plain": "The kind of HTTP request that asks a site for a page.",
+      "example": "GET /results/42 asks for page 42 of your results."
+    }
+  ],
   "retests": [
     {
       "role": "check",
       "question": "A video site uses HTTPS. You watch the page /videos/9931 over a home connection with ordinary DNS and no ECH. What can your internet provider see?",
       "options": [
-        { "text": "The video site's name, not /videos/9931", "correct": true, "why": "The name shows in the DNS lookup and the TLS hello; the path is inside the encrypted request." },
-        { "text": "Neither the site nor the video", "correct": false, "misconception": "https-hides-site", "why": "The site's name leaves your machine in plain text before encryption starts." },
-        { "text": "The site and the exact /videos/9931 path", "correct": false, "misconception": "path-visible", "why": "The path is part of the HTTP request, which HTTPS encrypts." },
-        { "text": "The video stream itself, unscrambled", "correct": false, "misconception": "contents-readable", "why": "The response is encrypted, so the stream looks like scrambled bytes." }
+        {
+          "text": "The video site's name, not /videos/9931",
+          "correct": true,
+          "why": "The name shows in the DNS lookup and the TLS hello; the path is inside the encrypted request."
+        },
+        {
+          "text": "Neither the site nor the video",
+          "correct": false,
+          "misconception": "https-hides-site",
+          "why": "The site's name leaves your machine in plain text before encryption starts."
+        },
+        {
+          "text": "The site and the exact /videos/9931 path",
+          "correct": false,
+          "misconception": "path-visible",
+          "why": "The path is part of the HTTP request, which HTTPS encrypts."
+        },
+        {
+          "text": "The video stream itself, unscrambled",
+          "correct": false,
+          "misconception": "contents-readable",
+          "why": "The response is encrypted, so the stream looks like scrambled bytes."
+        }
       ]
     },
     {
       "role": "check",
       "question": "Your laptop uses ordinary DNS. You type bank.example and the browser opens it over HTTPS. When can the café network first read the bank's name?",
       "options": [
-        { "text": "At the DNS lookup, in plain text", "correct": true, "why": "Ordinary DNS queries are unencrypted, and they happen before the HTTPS connection opens." },
-        { "text": "Never: HTTPS encrypts the lookup too", "correct": false, "misconception": "dns-encrypted-too", "why": "HTTPS protects the web connection, not the DNS lookup. That needs DNS over HTTPS or DNS over TLS." },
-        { "text": "Never: the whole visit is sealed", "correct": false, "misconception": "https-hides-site", "why": "Both the DNS lookup and the TLS hello carry the name in plain text." },
-        { "text": "Only once the bank's login page loads", "correct": false, "misconception": "path-visible", "why": "The page path stays encrypted. The name shows much earlier, at the lookup." }
+        {
+          "text": "At the DNS lookup, in plain text",
+          "correct": true,
+          "why": "Ordinary DNS queries are unencrypted, and they happen before the HTTPS connection opens."
+        },
+        {
+          "text": "Never: HTTPS encrypts the lookup too",
+          "correct": false,
+          "misconception": "dns-encrypted-too",
+          "why": "HTTPS protects the web connection, not the DNS lookup. That needs DNS over HTTPS or DNS over TLS."
+        },
+        {
+          "text": "Never: the whole visit is sealed",
+          "correct": false,
+          "misconception": "https-hides-site",
+          "why": "Both the DNS lookup and the TLS hello carry the name in plain text."
+        },
+        {
+          "text": "Only once the bank's login page loads",
+          "correct": false,
+          "misconception": "path-visible",
+          "why": "The page path stays encrypted. The name shows much earlier, at the lookup."
+        }
       ]
     }
-  ]
+  ],
+  "scenario": {
+    "title": "A morning on café Wi-Fi (times illustrative)",
+    "steps": [
+      {
+        "time": "9:00",
+        "text": "You join the café Wi-Fi and open https://clinic.example/results/42."
+      },
+      {
+        "time": "9:02",
+        "text": "Your laptop asks DNS where clinic.example lives. The café network can read the question."
+      },
+      {
+        "time": "9:03",
+        "text": "The TLS hello names clinic.example in its SNI field. The café can read that too."
+      },
+      {
+        "time": "9:04",
+        "text": "The handshake ends. The request for /results/42 and the page travel encrypted."
+      },
+      {
+        "time": "9:05",
+        "text": "Anyone watching the café network can list clinic.example. They see no path and no page text."
+      }
+    ]
+  }
 }

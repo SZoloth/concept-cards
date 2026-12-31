@@ -1,6 +1,6 @@
 {
   "name": "concept-cards",
-  "version": "0.4.0",
+  "version": "0.8.0",
   "description": "Interactive concept cards for the wrong mental models a tutoring agent finds, with spaced review. A companion to the socratic-tutor agent skill.",
   "license": "MIT",
   "type": "module",
@@ -29,6 +29,7 @@
     "bin/cards.mjs",
     "dist",
     "skills",
+    "guide",
     "examples",
     "README.md",
     "LICENSE"
@@ -41,6 +42,8 @@
     "build": "vite build && node scripts/build-cli.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "lint:ui": "oxlint -c oxlint.config.mjs app src",
+    "lint:ui:baseline": "node scripts/lint-baseline.mjs",
     "cards": "bin/cards",
     "prepack": "pnpm build",
     "prepublishOnly": "pnpm build && pnpm test"
@@ -54,6 +57,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "esbuild": "0.28.2",
+    "outtrue": "^0.10.0",
+    "oxlint": "^1.98.0",
     "preact": "^11.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

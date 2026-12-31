@@ -1,6 +1,7 @@
 import { defineCatalog } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { z } from "zod";
+import { steps } from "./lesson.ts";
 
 // A card is a sequence of beats, one per screen. Each beat is one visual primitive and asks
 // for at most one act. Text limits are hard caps: the model draws the idea, it doesn't write an essay.
@@ -35,9 +36,9 @@ export const components = {
         model: z
           .object({ part: z.number().int().min(0), label: t(28), value: z.number().optional().describe("the number the learner believed, when it differs from the part's real value (e.g. 0 for \"it costs nothing\")") })
           .optional()
-          .describe("the learner's belief: in the \"Your model\" view only this part shows, full width, labeled with their word (e.g. \"Revenue\")"),
+          .describe("the learner's belief: in the belief view only this part shows, full width, labeled with their word (e.g. \"Revenue\")"),
         param: param.optional().describe("a slider for x; parts and totals recompute live"),
-        totals: z.array(z.object({ label: t(40), expr, accent: z.boolean().optional() })).max(2).optional().describe("big numbers under the bar, e.g. scaled to the whole company"),
+        totals: z.array(z.object({ label: t(40), expr, accent: z.boolean().optional() })).max(2).optional().describe("under the parts: one is a big number (e.g. scaled to the whole company); two are bars on one scale, so give both the same unit (requested against budget)"),
         format,
         ask: z
           .object({ question: t(90), answer: z.number().int().min(0), wrong: t(160).describe("shown when they tap any other part") })
@@ -56,9 +57,9 @@ export const components = {
         format,
         model: z
           .object({
-            focus: z.string().optional().describe("node to outline in the Your model view; defaults to focus"),
-            note: t(18).optional().describe("note on that node in the Your model view (e.g. \"$10M revenue?\", \"runs agents?\")"),
-            edges: z.array(z.object({ from: z.string(), to: z.string(), label: t(22).describe("18 characters at most in new cards"), holds: z.boolean().optional().describe("true when this part of the belief is right; it is drawn plain, not as a mistake") })).max(5).optional().describe("required (at least one) for new cards: the learner's wiring, drawn instead of the real edges in the Your model view (e.g. app → agent: \"runs\"). Mark the parts that are true with holds: true"),
+            focus: z.string().optional().describe("node to outline in the belief view; defaults to focus"),
+            note: t(18).optional().describe("note on that node in the belief view (e.g. \"$10M revenue?\", \"runs agents?\")"),
+            edges: z.array(z.object({ from: z.string(), to: z.string(), label: t(22).describe("18 characters at most in new cards"), holds: z.boolean().optional().describe("true when this part of the belief is right; it is drawn plain, not as a mistake") })).max(5).optional().describe("required (at least one) for new cards: the learner's wiring, drawn instead of the real edges in the belief view (e.g. app → agent: \"runs\"). Mark the parts that are true with holds: true"),
           })
           .optional()
           .describe("the learner's belief: the map opens on this view, then flips to the real edges"),
@@ -203,8 +204,42 @@ export const components = {
       }),
       description: "Step through code one line at a time and watch variables change. Use for programming misconceptions: copy versus reference, loop variables, async order, scope.",
     },
+    Compare: {
+      props: z.object({
+        title: t(60),
+        a: z.object({ label: t(32), note: t(80).optional().describe("one line that sets the case up") }).describe("the first case, named the way the learner would say it (\"First visit\")"),
+        b: z.object({ label: t(32), note: t(80).optional() }).describe("the second case (\"Repeat visit\")"),
+        rows: z
+          .array(z.object({ label: t(28), a: t(60), b: t(60), accent: z.boolean().optional() }))
+          .min(2)
+          .max(5)
+          .describe("what to compare, with its value in each case (\"What downloads\": \"Every file\" / \"Only uncached files\"). Accent the row that matters most; a row that is the same in both shows muted, so keep one for contrast"),
+        model: z
+          .object({ label: t(32), rows: z.array(t(60)) })
+          .optional()
+          .describe("the learner's belief that one answer fits both: a label (\"One plan for both\") and one value per row, in the rows' order. The beat opens on it, then flips to the two cases"),
+        caption: t(160).optional(),
+      }),
+      description: "Two named cases and 2-5 rows. On a wide pane the cases sit side by side; on a narrow one a toggle flips between them and the rows change in place. Use when the misconception treats two situations as the same: one plan for two customers, one rule across two regimes, one fix for two failures. Draw the belief (one answer for both) as model.",
+    },
+    Interactive: {
+      props: z.object({
+        title: t(60),
+        html: t(24_000).describe("a fragment: markup, one <style>, one <script>. No <html> or <head>. See \"Writing an Interactive\""),
+        alt: t(300).describe("what the drawing shows and what working it reveals, in words. A screen reader gets it, and everyone does if the script fails"),
+        height: z.number().int().min(80).max(720).optional().describe("the height to hold before the drawing reports its own, in px at a 440px pane; default 320"),
+        steps: steps.optional().describe("a worked explanation on this same drawing: chips the learner steps through before it is theirs to play with. The script moves the drawing in cards.onStep. Use it when the card is the learner's first meeting with the idea; reviews skip it"),
+        caption: t(160).optional().describe("one line under the drawing: what to try, or what to notice"),
+      }),
+      description: "A drawing you program yourself, for an idea whose behavior no other drawing can show: a stock that builds up over time, a rule played out over many rounds, two things that push on each other. Runs alone in a sandbox. Use it at most once in a card, and only when the learner has to work it to see the point. If Scrubber, Plot or Scene can show the idea, use that.",
+    },
     Choice: {
-      props: z.object({ role: z.enum(["predict", "check"]), question: t(200), options: z.array(choiceOption).min(2).max(4) }),
+      props: z.object({
+        role: z.enum(["predict", "check"]),
+        question: t(200),
+        options: z.array(choiceOption).min(2).max(4),
+        explain: z.boolean().optional().describe("after the pick, ask the learner to say the idea in their own words (one or two sentences, checked by their model when one is set up). Use on a high-stakes check"),
+      }),
       description:
         "Multiple choice. role \"predict\": a guess before the reveal, mid-card. role \"check\": the retrieval test, exactly one, last; tests the idea in a NEW case and every wrong option names a misconception. Exactly one correct option.",
     },
@@ -215,9 +250,15 @@ export const catalog = defineCatalog(schema, { components, actions: {} });
 type JS = { type?: string; properties?: Record<string, JS>; required?: string[]; items?: JS; enum?: string[]; maxLength?: number; minimum?: number; exclusiveMinimum?: number; maximum?: number; minItems?: number; maxItems?: number; description?: string; anyOf?: JS[] };
 export function reference(): string {
   const notes = new Map<string, string[]>();
+  // The number format and the slider shape repeat across components, so each is spelled out once.
+  const json = (x: z.ZodType) => z.toJSONSchema(x, { io: "input" }) as JS;
+  const shared = new Map<string, string>();
+  const shape = (s: JS) => JSON.stringify(s, (k, v) => (k === "description" || k === "$schema" ? undefined : v));
   const ty = (s: JS, path: string): string => {
     if (s.anyOf) s = s.anyOf.find((x) => x.type !== "null") ?? s;
     if (s.description) notes.set(s.description, [...(notes.get(s.description) ?? []), path]);
+    const name = shared.get(shape(s));
+    if (name) return name;
     if (s.enum) return s.enum.join("|");
     if (s.type === "string") return s.maxLength ? `str≤${s.maxLength}` : "str";
     if (s.type === "number" || s.type === "integer") {
@@ -234,7 +275,13 @@ export function reference(): string {
     }
     return "any";
   };
-  const lines = Object.entries(components).map(([name, c]) => `- ${name}: ${ty(z.toJSONSchema(c.props, { io: "input" }) as JS, name)}\n  ${c.description}`);
+  const types = [["format", format.unwrap()], ["Param", param]] as const;
+  const defined = types.map(([name, x]) => {
+    const def = `${name} = ${ty(json(x), name)}`;
+    shared.set(shape(json(x)), name);
+    return def;
+  });
+  const lines = Object.entries(components).map(([name, c]) => `- ${name}: ${ty(json(c.props), name)}\n  ${c.description}`);
   const fieldNotes = [...notes].map(([d, paths]) => `- ${paths.length > 2 ? `${paths[0]} (and ${paths.length - 1} more)` : paths.join(", ")}: ${d}`);
-  return `## Components\n\n${lines.join("\n")}\n\n## Field notes\n\n${fieldNotes.join("\n")}`;
+  return `## Components\n\n${defined.join("\n")}\n\n${lines.join("\n")}\n\n## Field notes\n\n${fieldNotes.join("\n")}`;
 }

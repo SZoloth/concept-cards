@@ -1,0 +1,178 @@
+{
+  "id": "shared-reference-changes-both",
+  "concept": "Two names, one list",
+  "domain": "Programming",
+  "topic": "Python basics",
+  "judgment": "none",
+  "misconceptions": [
+    { "id": "b-is-a-copy", "statement": "b = a gives b its own copy of the list, so changing b leaves a alone." },
+    { "id": "names-stay-linked", "statement": "After b = a, the two names stay linked, so giving b a new list changes a too." },
+    { "id": "append-makes-new-list", "statement": "append builds a new list and gives it only to the name you called it on." },
+    { "id": "copies-stay-linked", "statement": "A copy made with list(a) still follows every later change to a." }
+  ],
+  "correct": "In Python, b = a copies no data. Both names refer to one list, so a change made through either name shows through both. list(a) builds a separate list.",
+  "evidence": { "quote": "I only appended to b, so a is still [1, 2], right?", "source": "Demo card (illustrative learner quote)" },
+  "sources": [
+    {
+      "label": "Python FAQ: Why did changing list 'y' also change list 'x'?",
+      "url": "https://docs.python.org/3/faq/programming.html#why-did-changing-list-y-also-change-list-x"
+    },
+    { "label": "Python docs, copy module: assignment statements do not copy objects", "url": "https://docs.python.org/3/library/copy.html" },
+    { "label": "Python tutorial: simple assignment never copies data", "url": "https://docs.python.org/3/tutorial/introduction.html#lists" }
+  ],
+  "createdAt": "2026-12-19T22:00:00.000Z",
+  "spec": {
+    "root": "card",
+    "elements": {
+      "card": { "type": "Beats", "props": {}, "children": ["claim", "predict", "flow", "trace", "reframe", "check"] },
+      "claim": {
+        "type": "Claim",
+        "props": { "quote": "I only appended to b, so a is still [1, 2], right?", "setup": "Follow three names and count how many lists there are." }
+      },
+      "predict": {
+        "type": "Choice",
+        "props": {
+          "role": "predict",
+          "question": "a = [1, 2], then b = a, then b.append(3). What does print(a) show?",
+          "options": [
+            { "text": "[1, 2, 3]", "correct": true, "why": "a and b are two names for one list, so the new item shows through both." },
+            { "text": "[1, 2]", "correct": false, "misconception": "b-is-a-copy", "why": "That needs a second list. b = a never made one." },
+            { "text": "An error", "correct": false, "why": "Nothing here is illegal. Two names may refer to one list." }
+          ]
+        }
+      },
+      "flow": {
+        "type": "Flow",
+        "props": {
+          "title": "Which name holds which list?",
+          "values": false,
+          "focus": "one",
+          "nodes": [
+            { "id": "a", "label": "a" },
+            { "id": "b", "label": "b" },
+            { "id": "c", "label": "c" },
+            { "id": "one", "label": "[1, 2]" },
+            { "id": "two", "label": "[1, 2]", "note": "a copy" }
+          ],
+          "edges": [
+            { "from": "a", "to": "one", "value": 1, "label": "a = [1, 2]" },
+            { "from": "b", "to": "one", "value": 1, "label": "b = a" },
+            { "from": "c", "to": "two", "value": 1, "label": "c = list(a)" }
+          ],
+          "model": {
+            "focus": "two",
+            "edges": [
+              { "from": "a", "to": "one", "label": "a = [1, 2]", "holds": true },
+              { "from": "b", "to": "two", "label": "b = a" },
+              { "from": "c", "to": "two", "label": "c = list(a)", "holds": true }
+            ]
+          },
+          "caption": "b = a adds a name. Only list(a) adds a list."
+        }
+      },
+      "trace": {
+        "type": "Trace",
+        "props": {
+          "title": "Run it and watch a",
+          "code": "a = [1, 2]\nb = a\nc = list(a)\nb.append(3)\nb = [9]",
+          "steps": [
+            { "line": 1, "vars": [{"name": "a", "value": "[1, 2]"}], "note": "One list, one name." },
+            {
+              "line": 2,
+              "vars": [{"name": "a", "value": "[1, 2]"}, {"name": "b", "value": "[1, 2]"}],
+              "note": "Still one list. It now has two names."
+            },
+            {
+              "line": 3,
+              "vars": [{"name": "a", "value": "[1, 2]"}, {"name": "b", "value": "[1, 2]"}, {"name": "c", "value": "[1, 2]"}],
+              "note": "list(a) builds a second list. Only c refers to it."
+            },
+            {
+              "line": 4,
+              "vars": [{"name": "a", "value": "[1, 2, 3]"}, {"name": "b", "value": "[1, 2, 3]"}, {"name": "c", "value": "[1, 2]"}],
+              "note": "The shared list grows, so a and b both show it. c does not."
+            },
+            {
+              "line": 5,
+              "vars": [{"name": "a", "value": "[1, 2, 3]"}, {"name": "b", "value": "[9]"}, {"name": "c", "value": "[1, 2]"}],
+              "note": "This points b at another list. It changes no list, so a stays the same."
+            }
+          ]
+        }
+      },
+      "reframe": {
+        "type": "Reframe",
+        "props": {
+          "stats": [{"label": "Names", "value": "3"}, {"label": "Lists before b = [9]", "value": "2", "accent": true}],
+          "statement": "**Assignment adds a name**, not a copy. Change a list and every name for it shows the change.",
+          "detail": "list(a) and a.copy() each build a second list."
+        }
+      },
+      "check": {
+        "type": "Choice",
+        "props": {
+          "role": "check",
+          "question": "backup = settings, and settings is a list. Later you run settings.clear(). What is left in backup?",
+          "options": [
+            {
+              "text": "Nothing: it names the list you emptied",
+              "correct": true,
+              "why": "backup = settings made no second list, so clearing it empties what both names show."
+            },
+            {
+              "text": "Everything: backup kept its own copy",
+              "correct": false,
+              "misconception": "b-is-a-copy",
+              "why": "No copy was made. backup is a second name for the same list."
+            },
+            {
+              "text": "Everything: clear builds a new empty list",
+              "correct": false,
+              "misconception": "append-makes-new-list",
+              "why": "clear empties the list in place. It does not build another one."
+            }
+          ]
+        }
+      }
+    }
+  },
+  "retests": [
+    {
+      "role": "check",
+      "question": "x = [5], then y = x, then y = [7]. What does print(x) show?",
+      "options": [
+        { "text": "[5]", "correct": true, "why": "y = [7] points y at another list. The list x refers to never changed." },
+        { "text": "[7]", "correct": false, "misconception": "names-stay-linked", "why": "The names are not linked. Assigning to y moves only y." },
+        {
+          "text": "[5], because y = x made a copy",
+          "correct": false,
+          "misconception": "b-is-a-copy",
+          "why": "The output is right, but no copy was made. y first named the same list, then moved to another."
+        }
+      ]
+    },
+    {
+      "role": "check",
+      "question": "team = ['Ana'], then guests = list(team), then team.append('Bo'). What is in guests?",
+      "options": [
+        {
+          "text": "Only Ana: guests is a separate list",
+          "correct": true,
+          "why": "list(team) built a second list, so a later change to team does not reach it."
+        },
+        {
+          "text": "Ana and Bo: a copy follows the original",
+          "correct": false,
+          "misconception": "copies-stay-linked",
+          "why": "A copy is a separate list. It keeps what it had when it was made."
+        },
+        {
+          "text": "Only Ana, and guests = team would do the same",
+          "correct": false,
+          "misconception": "b-is-a-copy",
+          "why": "guests = team would name the same list, so Bo would show in both."
+        }
+      ]
+    }
+  ]
+}

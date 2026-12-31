@@ -1,0 +1,14 @@
+{
+  "name": "concept-cards",
+  "cmd": ["bin/cards"],
+  "checks": {
+    "help": {},
+    "bad_usage": {},
+    "clean": {"args": ["validate", "examples/compound-growth-multiplies.json"]},
+    "findings": {"args": ["validate", "test/fixtures/broken-card.json"]},
+    "json": {"args": ["validate", "test/fixtures/broken-card.json", "--json"]},
+    "tokens": {"args": ["validate", "test/fixtures/broken-card.json"], "budget": 260},
+    "guide": {"budget": 1500, "skill": "skills/concept-cards/SKILL.md"},
+    "startup": {"args": ["--help"], "runs": 10, "warn_over_ms": 400}
+  }
+}

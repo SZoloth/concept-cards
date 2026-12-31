@@ -1,0 +1,275 @@
+{
+  "id": "broken-card",
+  "concept": "Compound growth multiplies itself",
+  "domain": "Finance",
+  "topic": "Personal finance basics",
+  "judgment": "none",
+  "misconceptions": [
+    {
+      "id": "triples-in-30",
+      "statement": "7% a year for 30 years roughly triples my money."
+    },
+    {
+      "id": "same-dollars-each-year",
+      "statement": "Each year adds the same dollar amount: 7% of what I started with."
+    },
+    {
+      "id": "twice-the-years-twice-the-total",
+      "statement": "Leaving money in three times as long gives three times the balance."
+    },
+    {
+      "id": "small-rates-barely-matter",
+      "statement": "A couple of points of return barely matter, even over decades."
+    }
+  ],
+  "correct": "Each year's 7% is earned on the whole balance, including past gains, so growth multiplies. $10,000 at 7% a year for 30 years becomes about $76,000, 7.6 times the start.",
+  "evidence": {
+    "quote": "7% a year for 30 years... so it roughly triples, right?",
+    "source": "Demo card (illustrative learner quote)"
+  },
+  "sources": [
+    {
+      "label": "Federal Reserve Bank of St. Louis: How does compound interest work? (Rule of 72, worked examples)",
+      "url": "file:///tmp/notes"
+    },
+    {
+      "label": "FDIC Money Smart: Compound interest",
+      "url": "https://www.fdic.gov/consumer-resource-center/chapter-5-compound-interest"
+    },
+    {
+      "label": "SEC Investor.gov: Compound interest calculator (reproduces the figures)",
+      "url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator"
+    }
+  ],
+  "createdAt": "2026-12-09T20:00:00.000Z",
+  "spec": {
+    "root": "card",
+    "elements": {
+      "card": {
+        "type": "Beats",
+        "props": {},
+        "children": [
+          "claim",
+          "guess",
+          "split",
+          "scrubber",
+          "reframe",
+          "check"
+        ]
+      },
+      "claim": {
+        "type": "Claim",
+        "props": {
+          "quote": "7% a year for 30 years... so it roughly triples, right?",
+          "setup": "Grow $10,000 at 7% a year, add nothing, and watch the total."
+        }
+      },
+      "guess": {
+        "type": "Guess",
+        "props": {
+          "question": "$10,000 grows 7% a year for 30 years, with nothing added. What is it worth?",
+          "answer": 76123,
+          "min": 10000,
+          "max": 150000,
+          "format": "money",
+          "reveal": "The HRIS shows $76,000."
+        }
+      },
+      "split": {
+        "type": "Splitt",
+        "props": {
+          "title": "Where the balance comes from",
+          "format": "money",
+          "param": {
+            "label": "Years invested",
+            "min": 5,
+            "max": 40,
+            "step": 1,
+            "initial": 30,
+            "format": "int"
+          },
+          "parts": [
+            {
+              "label": "Your $10,000",
+              "expr": "10000",
+              "role": "neutral"
+            },
+            {
+              "label": "7% of $10,000, each year",
+              "expr": "700 * x",
+              "role": "neutral"
+            },
+            {
+              "label": "Gains earned on gains",
+              "expr": "10000 * 1.07^x - 10000 - 700 * x",
+              "role": "kept"
+            }
+          ],
+          "model": {
+            "part": 1,
+            "label": "All the growth"
+          },
+          "totals": [
+            {
+              "label": "Balance",
+              "expr": "10000 * 1.07^x",
+              "accent": true
+            },
+            {
+              "label": "Earned on gains alone",
+              "expr": "10000 * 1.07^x - 10000 - 700 * x"
+            }
+          ],
+          "ask": {
+            "question": "Tap the part that exists only because gains earn gains.",
+            "answer": 2,
+            "wrong": "That part would be there even if each year's 7% were paid on the original $10,000 only."
+          }
+        }
+      },
+      "scrubber": {
+        "type": "Scrubber",
+        "props": {
+          "title": "$10,000 at 7% a year",
+          "format": "money",
+          "param": {
+            "label": "Years",
+            "min": 0,
+            "max": "forty",
+            "step": 1,
+            "initial": 10,
+            "format": "int"
+          },
+          "rows": [
+            {
+              "label": "Compounding: 7% of the whole balance",
+              "expr": "10000 * 1.07^x",
+              "accent": true
+            },
+            {
+              "label": "Flat: 7% of $10,000 a year",
+              "expr": "10000 + 700 * x"
+            }
+          ],
+          "caption": "Ten years roughly doubles it. Each later decade adds more dollars than the one before."
+        }
+      },
+      "reframe": {
+        "type": "Reframe",
+        "props": {
+          "stats": [
+            {
+              "label": "Flat 7% \u00d7 30 years",
+              "value": "$31,000"
+            },
+            {
+              "label": "Compounded",
+              "value": "$76,123",
+              "accent": true
+            }
+          ],
+          "statement": "Growth compounds. Growth compounds. Growth compounds. Growth compounds. Growth compounds. Growth compounds. Growth compounds. Growth compounds. Growth compounds. ",
+          "detail": "Rule of 72: 72 \u00f7 7 \u2248 10 years to double. Thirty years is about three doublings, close to 8\u00d7; the exact figure is 7.6\u00d7."
+        }
+      },
+      "check": {
+        "type": "Choice",
+        "props": {
+          "role": "check",
+          "question": "You put $5,000 somewhere earning 6% a year and add nothing. Roughly what is there after 24 years?",
+          "options": [
+            {
+              "text": "About $20,000: it doubles about every 12 years",
+              "correct": true,
+              "why": "72 \u00f7 6 = 12 years per doubling. Two doublings make 4\u00d7: $5,000 \u00d7 1.06^24 \u2248 $20,245."
+            },
+            {
+              "text": "About $15,000: decades of 6% roughly triple it",
+              "correct": false,
+              "misconception": "triples-in-30",
+              "why": "Tripling undercounts. Each year's 6% is earned on past gains, so 24 years gives about 4\u00d7."
+            },
+            {
+              "text": "About $12,200: $300 a year for 24 years, on top",
+              "correct": false,
+              "misconception": "nope",
+              "why": "$300 is 6% of the starting $5,000 only. The yearly gain grows as the balance grows."
+            },
+            {
+              "text": "About $8,000: 6% is too small to do much",
+              "correct": false,
+              "misconception": "small-rates-barely-matter",
+              "why": "Over 24 years a 6% rate quadruples the money."
+            }
+          ]
+        }
+      },
+      "extra": {
+        "type": "Claim",
+        "props": {
+          "quote": "Unused."
+        }
+      }
+    }
+  },
+  "retests": [
+    {
+      "role": "check",
+      "question": "$1,000 goes into fund A at 5% a year and $1,000 into fund B at 7%. Nothing is added. About what is each worth after 40 years?",
+      "options": [
+        {
+          "text": "A about $7,000; B about $15,000",
+          "correct": true,
+          "why": "1.05^40 \u2248 7.0 and 1.07^40 \u2248 15.0. Two extra points roughly double the result over 40 years."
+        },
+        {
+          "text": "A about $3,000; B about $3,800",
+          "correct": false,
+          "misconception": "same-dollars-each-year",
+          "why": "That adds $50 and $70 a year flat. Each year's gain is paid on the growing balance."
+        },
+        {
+          "text": "Both roughly triple, so about $3,000",
+          "correct": false,
+          "misconception": "triples-in-30",
+          "why": "Forty years of compounding multiplies far more than 3\u00d7: about 7\u00d7 at 5% and 15\u00d7 at 7%."
+        },
+        {
+          "text": "Close to equal; 2 points hardly matters",
+          "correct": false,
+          "misconception": "small-rates-barely-matter",
+          "why": "Fund B ends with about twice as much as fund A."
+        }
+      ]
+    },
+    {
+      "role": "check",
+      "question": "$2,000 earns 8% a year with nothing added. After 9 years it is about $4,000. Roughly what is it after 27 years?",
+      "options": [
+        {
+          "text": "About $16,000",
+          "correct": true,
+          "why": "It doubles about every 9 years (72 \u00f7 8 = 9), so 27 years is three doublings: $2,000 \u2192 $4,000 \u2192 $8,000 \u2192 $16,000."
+        },
+        {
+          "text": "About $12,000",
+          "correct": false,
+          "misconception": "twice-the-years-twice-the-total",
+          "why": "Three times as long doesn't mean three times the balance. Each 9 years doubles whatever is there."
+        },
+        {
+          "text": "About $8,000",
+          "correct": false,
+          "misconception": "same-dollars-each-year",
+          "why": "That adds the first 9 years' $2,000 gain again and again. Later gains are bigger because the balance is bigger."
+        },
+        {
+          "text": "About $6,000",
+          "correct": false,
+          "misconception": "triples-in-30",
+          "why": "Tripling undercounts: by year 27 the start has doubled three times, about 8\u00d7."
+        }
+      ]
+    }
+  ]
+}

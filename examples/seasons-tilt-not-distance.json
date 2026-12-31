@@ -3,13 +3,14 @@
   "concept": "Tilt, not distance, makes seasons",
   "domain": "Astronomy",
   "topic": "Astronomy basics",
+  "judgment": "none",
   "misconceptions": [
     { "id": "closer-means-summer", "statement": "Summer happens because Earth is closer to the sun." },
     { "id": "same-season-everywhere", "statement": "The whole planet has the same season at the same time." },
     { "id": "tilt-brings-half-closer", "statement": "Tilt makes summer by putting your half of Earth closer to the sun." },
     { "id": "orbit-very-oval", "statement": "Earth's orbit is a long oval, so its distance from the sun swings a lot." }
   ],
-  "correct": "Earth's axis is tilted 23.5° and keeps pointing the same way in space, so each half takes turns leaning toward the sun and getting its most direct rays. Earth is actually closest to the sun in early January, during northern winter.",
+  "correct": "Earth's axis is tilted 23.5° and keeps pointing the same way in space. So each half takes turns leaning toward the sun and getting its most direct rays. Earth is actually closest to the sun in early January, during northern winter.",
   "evidence": {
     "quote": "Isn't summer just when Earth is closest to the sun?",
     "source": "Demo card (illustrative learner quote)"
@@ -22,7 +23,7 @@
   "spec": {
     "root": "card",
     "elements": {
-      "card": { "type": "Beats", "props": {}, "children": ["claim", "predict", "guess", "steps", "reframe", "check"] },
+      "card": { "type": "Beats", "props": {}, "children": ["claim", "predict", "guess", "scene", "reframe", "check"] },
       "claim": {
         "type": "Claim",
         "props": {
@@ -54,17 +55,22 @@
           "reveal": "About 3%: 91.4 million miles against 94.5 million. The orbit is close to a circle."
         }
       },
-      "steps": {
-        "type": "Steps",
+      "scene": {
+        "type": "Scene",
         "props": {
-          "title": "One year, seen from the north",
-          "steps": [
-            { "label": "Early January", "body": "Earth is at its closest, 91.4 million miles. The Northern Hemisphere is in winter." },
-            { "label": "June", "body": "The north end of the axis leans toward the sun. Its half gets the most direct rays: summer." },
-            { "label": "Early July", "body": "Earth is at its farthest, 94.5 million miles. The north is still in summer." },
-            { "label": "December", "body": "The axis still points the same way in space, so now the north leans away. Its rays arrive at a slant: winter." },
-            { "label": "Down south", "body": "The south leans the opposite way, so its seasons are flipped: summer in December, winter in June." }
-          ]
+          "title": "Drag Earth around the sun",
+          "param": { "label": "Month", "min": 1, "max": 12, "step": 1, "initial": 3, "format": "int" },
+          "shapes": [
+            { "kind": "circle", "x": "50", "y": "33", "r": "32", "ry": "18", "tone": "muted", "dashed": true },
+            { "kind": "circle", "x": "50", "y": "33", "r": "5", "fill": true, "tone": "accent" },
+            { "kind": "line", "x": "50 + 9 * cos((x - 6) * pi / 6)", "y": "33 - 7 * sin((x - 6) * pi / 6)", "x2": "50 + 24 * cos((x - 6) * pi / 6)", "y2": "33 - 12 * sin((x - 6) * pi / 6)", "tone": "accent", "arrow": true },
+            { "kind": "circle", "x": "50 + 32 * cos((x - 6) * pi / 6)", "y": "33 - 18 * sin((x - 6) * pi / 6)", "r": "4", "fill": true, "tone": "muted" },
+            { "kind": "line", "x": "53 + 32 * cos((x - 6) * pi / 6)", "y": "39.9 - 18 * sin((x - 6) * pi / 6)", "x2": "47 + 32 * cos((x - 6) * pi / 6)", "y2": "26.1 - 18 * sin((x - 6) * pi / 6)", "arrow": true },
+            { "kind": "label", "x": "40.5 + 32 * cos((x - 6) * pi / 6)", "y": "27 - 18 * sin((x - 6) * pi / 6)", "text": "North" },
+            { "kind": "label", "x": "94", "y": "34", "text": "June", "tone": "muted" },
+            { "kind": "label", "x": "6", "y": "34", "text": "Dec", "tone": "muted" }
+          ],
+          "caption": "The axis never turns. In June the north leans toward the sun. In December the south does. Sizes and distances are not to scale."
         }
       },
       "reframe": {

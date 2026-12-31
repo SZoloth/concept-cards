@@ -3,6 +3,7 @@
   "concept": "Compound growth multiplies itself",
   "domain": "Finance",
   "topic": "Personal finance basics",
+  "judgment": "none",
   "misconceptions": [
     { "id": "triples-in-30", "statement": "7% a year for 30 years roughly triples my money." },
     { "id": "same-dollars-each-year", "statement": "Each year adds the same dollar amount: 7% of what I started with." },

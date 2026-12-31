@@ -14,7 +14,7 @@ Classify as one of:
 For misconception and gap, name:
 - concept: the idea that corrects the error, 2-6 words, as a textbook chapter would title it ("Compound growth", "Air resistance"), not the topic of the conversation
 - misconception: the wrong or missing model in one sentence, phrased the way the learner holds it ("Summer happens because Earth is closer to the sun"), not as a judgment ("The learner doesn't understand seasons")
-- correct_model: the right model in one sentence
+- correct_model: the right model in one sentence, said as what happens (what moves, splits, grows or connects to what), so a card can draw it
 - evidence: the shortest verbatim span of the learner's words that shows it
 - confidence: high, medium or low. Low when the excerpt is a bare question with no stated belief.
 

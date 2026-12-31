@@ -1,0 +1,5 @@
+docs/interactive-cards-v05-plan.md export-ignore
+.leaf-v05 export-ignore
+.claude export-ignore
+test/verify-skill.test.ts export-ignore
+docs/code-checks-trial.md export-ignore

@@ -2,7 +2,9 @@ node_modules/
 dist/
 evals/out/
 evals/*.log
-.claude/
+.claude/*
+!.claude/skills/
+runs/
 fixtures/private/
 .pstack/picky/
 bin/cards.mjs

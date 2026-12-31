@@ -18,3 +18,11 @@ export function fmt(n: number, f: Format | undefined): string {
       return Math.abs(n) >= 1000 ? compact(n) : Number.isInteger(n) ? String(n) : n.toFixed(2);
   }
 }
+
+/** Text as the page shows it: runs of whitespace collapse to one space. Validation compares with the same rule. */
+export const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** Text for a terminal: a control character from a commit or a program shows as \u001b instead of moving the cursor or
+ *  setting the clipboard, and so do the marks that reverse text. Safe on JSON too, where it is the same character. */
+// oxlint-disable-next-line no-control-regex -- control characters are what it looks for
+export const plain = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);

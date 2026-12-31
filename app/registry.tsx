@@ -1,10 +1,20 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import type { z } from "zod";
 import type { components } from "../src/catalog.ts";
+import type { TermCheckProps } from "../src/termcards.ts";
 import { compile, GUESS_START, guessScale, guessClose } from "../src/expr.ts";
-import { fmt, type Format } from "../src/format.ts";
+import { fmt, squash, type Format } from "../src/format.ts";
 import { Inline } from "./inline.tsx";
-import { shuffle, useAction, useBeat, useReadyNow } from "./beat.ts";
+import { InControl, TermText, useTerms } from "./terms.tsx";
+import { lookup, matcher } from "../src/glossary.ts";
+import { LocalGrader, shuffle, useAction, useBeat, useLatest, useReadyNow, type Answer, type BeatCtx } from "./beat.ts";
+import { ownBelief } from "../src/belief.ts";
+import { MethodBeat } from "./method.tsx";
+import { RunCheck } from "./code.tsx";
+import { Interactive } from "./frame.tsx";
+import { COL_GAP, Column, ColumnLabel, columnsFit, Row, Totals, totalsPeak, useWidth } from "./bars.tsx";
+import { FIELD, WordsBox } from "./chrome.tsx";
+import { savedReview } from "./reviews.ts";
 import { Delta, Dots, Loop, Matrix, Plot, Scene, Trace } from "./primitives.tsx";
 
 type C = typeof components;
@@ -13,11 +23,20 @@ type P<K extends keyof C> = z.infer<C[K]["props"]>;
 export const Headline = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
   <h2 className={`wrap-balance text-head font-semibold leading-[1.15] tracking-[-0.03em] ${className}`}>{children}</h2>
 );
-export const Kicker = ({ children }: { children: ReactNode }) => <div className="mb-3 min-w-0 text-[13px] text-fg-3">{children}</div>;
+export const Kicker = ({ children }: { children: ReactNode }) => <div className="drawing-title mb-3 min-w-0 text-[13px] text-fg-3">{children}</div>;
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** "Your model" only when the belief is the learner's own words; a belief from a gap or an article is a common guess. */
+export function useOwnBelief() {
+  const { card } = useBeat();
+  return useMemo(() => ownBelief(card), [card]);
+}
+const modelName = (own: boolean) => (own ? "Your model" : "Common guess");
+export const Drawn = ({ tail = "." }: { tail?: string }) => <>{useOwnBelief() ? "This draws what you said" : "This draws a common guess"}{tail}</>;
 
 export function ModelToggle({ real, set }: { real: boolean; set: (r: boolean) => void }) {
   const { active } = useBeat();
+  const own = useOwnBelief();
   useEffect(() => {
     if (!active) return;
     const on = (e: KeyboardEvent) => { if (e.key === "m" && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey) set(!real); };
@@ -28,7 +47,7 @@ export function ModelToggle({ real, set }: { real: boolean; set: (r: boolean) =>
     <div className="relative inline-grid shrink-0 grid-cols-2 rounded-full bg-raised p-[3px] text-[12px] max-[300px]:flex max-[300px]:w-full" role="tablist" aria-label="View">
       <span aria-hidden className="absolute inset-y-[3px] left-[3px] w-[calc(50%-3px)] rounded-full bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition-transform duration-300 ease-[var(--ease-drawer)] max-[300px]:hidden"
         style={{ transform: real ? "translateX(100%)" : "none" }} />
-      {(["Your model", "What happens"] as const).map((t, i) => (
+      {[modelName(own), "What happens"].map((t, i) => (
         <button key={t} type="button" role="tab" aria-selected={real === (i === 1)} onClick={() => set(i === 1)}
           className={`relative whitespace-nowrap rounded-full px-3 py-1 leading-tight transition-colors [overflow-wrap:normal] max-[300px]:flex-1 max-[300px]:whitespace-normal max-[300px]:px-1.5 ${real === (i === 1) ? "text-fg max-[300px]:bg-surface" : "text-fg-3 hover:text-fg-2"}`}>{t}</button>
       ))}
@@ -36,9 +55,18 @@ export function ModelToggle({ real, set }: { real: boolean; set: (r: boolean) =>
   );
 }
 
+export function Header({ title, real, set, belief }: { title: string; real: boolean; set: (r: boolean) => void; belief: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 [&>*]:mb-3">
+      <div className="drawing-title min-w-0 flex-1 basis-[min(100%,12rem)] text-[13px] text-fg-3">{title}</div>
+      {belief && <div className="max-[300px]:w-full"><ModelToggle real={real} set={set} /></div>}
+    </div>
+  );
+}
+
 export function Slider({ p, x, set, autoFocus }: { p: { label: string; min: number; max: number; step: number; format?: Format }; x: number; set: (x: number) => void; autoFocus?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
-  const { active } = useBeat();
+  const { active, explore } = useBeat();
   useEffect(() => { if (active && autoFocus) ref.current?.focus({ preventScroll: true }); }, [active, autoFocus]);
   return (
     <div>
@@ -46,28 +74,29 @@ export function Slider({ p, x, set, autoFocus }: { p: { label: string; min: numb
         <label htmlFor={`param-${p.label}`} className="min-w-0 text-[13px] text-fg-3">{p.label}</label>
         <span className="tnum shrink-0 text-[15px] font-semibold">{fmt(x, p.format)}</span>
       </div>
-      <input ref={ref} id={`param-${p.label}`} type="range" min={p.min} max={p.max} step={p.step} value={x} onChange={(e) => set(+e.target.value)}
+      <input ref={ref} id={`param-${p.label}`} type="range" min={p.min} max={p.max} step={p.step} value={x} onChange={(e) => { set(+e.target.value); explore?.(p.label, fmt(+e.target.value, p.format)); }}
         style={{ ["--fill" as string]: `${((x - p.min) / (p.max - p.min)) * 100}%` }} />
     </div>
   );
 }
 
-type Mark = "idle" | "ok" | "miss" | "answer" | "dim";
-function Option({ mark, hint, onClick, why, children }: { mark: Mark; hint: string; onClick: () => void; why?: string; children: string }) {
+export type Mark = "idle" | "ok" | "miss" | "answer" | "dim" | "chosen";
+export function Option({ mark, hint, onClick, why, children }: { mark: Mark; hint: string; onClick: () => void; why?: string; children: string }) {
   const tone: Record<Mark, string> = {
     idle: "text-fg hover:bg-surface",
     ok: "text-ok bg-ok-soft",
     miss: "text-miss bg-miss-soft nope",
     answer: "text-ok",
     dim: "text-fg-3",
+    chosen: "text-fg bg-surface",
   };
-  const glyph = mark === "ok" || mark === "answer" ? "✓" : mark === "miss" ? "✕" : hint;
+  const glyph = mark === "ok" || mark === "answer" ? "✓" : mark === "miss" ? "✕" : mark === "chosen" ? "•" : hint;
   return (
     <button type="button" disabled={mark !== "idle"} onClick={onClick}
-      className={`press bleed flex w-full items-start gap-3 border-t border-line py-3.5 text-left disabled:cursor-default ${tone[mark]}`}>
+      className={`press bleed flex w-[calc(100%+2*var(--gutter))] items-start gap-3 border-t border-line py-3.5 text-left disabled:cursor-default ${tone[mark]}`}>
       <span className={`mt-[3px] w-4 shrink-0 text-center font-mono text-[12px] ${mark === "idle" || mark === "dim" ? "text-fg-3" : ""}`}>{glyph}</span>
       <span className="min-w-0">
-        <span className="wrap-pretty block text-[16px] leading-snug"><Inline text={children} /></span>
+        <span className="wrap-pretty block text-[16px] leading-snug"><InControl><Inline text={children} /></InControl></span>
         {why && <span className="rise mt-1.5 block text-[14px] leading-snug text-fg-2"><Inline text={why} /></span>}
       </span>
     </button>
@@ -75,7 +104,7 @@ function Option({ mark, hint, onClick, why, children }: { mark: Mark; hint: stri
 }
 
 // Number keys answer the beat on screen; callers pass enabled only for the active beat.
-function useNumberKeys(count: number, pick: (n: number) => void, enabled: boolean) {
+export function useNumberKeys(count: number, pick: (n: number) => void, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     const on = (e: KeyboardEvent) => {
@@ -92,13 +121,21 @@ const PART_TONE = { through: ["bg-fg/14", "bg-fg/24", "bg-fg/34"], kept: ["bg-ac
 
 function Claim({ props }: { props: P<"Claim"> }) {
   useReadyNow();
+  const own = useOwnBelief();
   return (
     <section className="flex min-h-[min(62dvh,560px)] flex-col justify-center">
-      <Kicker>You said</Kicker>
-      <h1 className="wrap-balance text-quote font-semibold leading-[1.12] tracking-[-0.035em]">“{props.quote}”</h1>
+      <Kicker>{own ? "You said" : "A common guess"}</Kicker>
+      <h1 className="wrap-balance text-quote font-semibold leading-[1.12] tracking-[-0.035em]">{own ? `“${props.quote}”` : props.quote}</h1>
       {props.setup && <p className="wrap-pretty mt-6 text-[16px] text-fg-2"><Inline text={props.setup} /></p>}
     </section>
   );
+}
+
+/** One part of a Split: a button only when the question asks for a tap. */
+function Part({ tap, hidden, className, children }: { tap: { disabled: boolean; onClick: () => void } | null; hidden: boolean; className: string; children: ReactNode }) {
+  return tap
+    ? <button type="button" {...tap} aria-hidden={hidden || undefined} className={`text-left enabled:cursor-pointer ${className}`}>{children}</button>
+    : <div aria-hidden={hidden || undefined} className={className}>{children}</div>;
 }
 
 function Split({ props }: { props: P<"Split"> }) {
@@ -108,66 +145,74 @@ function Split({ props }: { props: P<"Split"> }) {
   const [pick, setPick] = useState<number | null>(null);
   const fns = useMemo(() => props.parts.map((p) => compile(p.expr)), [props.parts]);
   const totals = useMemo(() => (props.totals ?? []).map((t) => ({ ...t, f: compile(t.expr) })), [props.totals]);
+  // The totals' scale holds still while the slider moves, so both bars show their own growth.
+  const totalPeak = useMemo(() => totalsPeak(totals.map((t) => t.f), props.param), [totals, props.param]);
   const values = fns.map((f) => Math.max(0, f(x)));
   const peak = Math.max(...values) || 1;
+  const [box, width] = useWidth<HTMLDivElement>();
+  // Measured over the slider's whole range, so dragging it never swaps columns for rows.
+  const widest = useMemo(() => {
+    const { min, max } = props.param ?? { min: 0, max: 0 };
+    return props.parts.map((p, i) => ({
+      label: p.label,
+      value: Array.from({ length: 17 }, (_, n) => fmt(Math.max(0, fns[i]!(min + ((max - min) * n) / 16)), props.format)).reduce((a, v) => (v.length > a.length ? v : a)),
+    }));
+  }, [props.parts, props.param, props.format, fns]);
+  const columns = !width || columnsFit(width, widest);
   const answered = !props.ask || pick === props.ask.answer;
   useEffect(() => ready(answered && real), [ready, answered, real]);
   let through = 0;
   const tones = props.parts.map((p) => (p.role === "through" ? PART_TONE.through[through++ % 3] : PART_TONE[p.role][0]));
   const asking = !!props.ask && real && pick !== props.ask.answer;
-  useAction(!real ? { label: "See what happens", run: () => setReal(true) } : asking ? { hint: "Tap a column" } : null);
+  useAction(!real ? { label: "See what happens", run: () => setReal(true) } : asking ? { hint: "Tap a bar" } : null);
   const modelValue = props.model ? (props.model.value ?? values[props.model.part]!) : 0;
+  const ring = (i: number) => (pick === i ? (i === props.ask?.answer ? "ring-2 ring-ok" : "nope ring-2 ring-miss") : "");
+  const parts = props.parts.map((p, i) => {
+    const belief = !real && i === props.model?.part;
+    const value = belief ? modelValue : values[i]!;
+    return {
+      belief,
+      shown: real || belief,
+      kept: p.role === "kept" && real,
+      empty: belief && value === 0,
+      label: belief ? `“${props.model!.label}”` : p.label,
+      value: fmt(value, props.format),
+      tone: belief ? "bg-fg/30" : tones[i]!,
+      share: belief ? 0.8 : real && value > 0 ? Math.max(0.02, value / peak) : 0,
+    };
+  });
+  const tap = (i: number) => (props.ask ? { disabled: !asking, onClick: () => setPick(i) } : null);
   return (
     <section>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 [&>*]:mb-4">
-        <div className="min-w-0 flex-1 basis-[min(100%,12rem)] text-[13px] text-fg-3">{props.title}</div>
-        {props.model && <div className="max-[300px]:w-full"><ModelToggle real={real} set={(r) => { setReal(r); setPick(null); }} /></div>}
-      </div>
-      <div className="relative flex h-[clamp(150px,42vw,250px)] w-full items-end gap-[3px]">
-        {!real && props.model && (
-          <span className="rise pointer-events-none absolute inset-x-0 top-0 z-[1] text-center text-[13px] text-fg-2">
-            In your head: <span className="font-semibold text-fg">“{props.model.label}”</span> <span className="tnum font-semibold text-fg">{fmt(modelValue, props.format)}</span>
-          </span>
-        )}
-        {props.parts.map((p, i) => {
-          const belief = !real && i === props.model?.part;
-          const show = real || belief;
-          const empty = belief && props.model!.value === 0;
-          const h = real ? (values[i]! > 0 ? Math.max(2, (values[i]! / peak) * 100) : 0) : belief ? 72 : 0;
-          return (
-            <button key={i} type="button" aria-label={`${p.label}, ${fmt(values[i]!, props.format)}`} disabled={!asking}
-              onClick={() => setPick(i)}
-              style={{ flexGrow: show ? 1 : 0.0001, height: `${h}%` }}
-              className={`min-w-0 basis-0 rounded-t-[10px] rounded-b-[3px] transition-[flex-grow,height,background-color] duration-500 ease-[var(--ease-drawer)] motion-reduce:transition-none ${empty ? "border border-dashed border-line-strong bg-transparent" : belief ? "bg-fg/30" : tones[i]} ${p.role === "kept" && real ? "shadow-[0_0_48px_-12px_var(--accent)]" : ""} ${pick === i ? (i === props.ask?.answer ? "ring-2 ring-ok" : "nope ring-2 ring-miss") : ""} enabled:cursor-pointer enabled:hover:brightness-125`} />
-          );
-        })}
-      </div>
-      <div className="mt-4 grid gap-x-4 gap-y-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 96px), 1fr))" }}>
-        {props.parts.map((p, i) => {
-          const isModel = !real && i === props.model?.part;
-          return (
-            <button key={i} type="button" disabled={!asking} onClick={() => setPick(i)}
-              className={`-m-1.5 rounded-lg p-1.5 text-left transition-opacity duration-300 enabled:cursor-pointer enabled:hover:bg-surface ${!real && !isModel ? "opacity-40" : ""} ${pick === i ? (i === props.ask?.answer ? "ring-1 ring-ok" : "ring-1 ring-miss") : ""}`}>
-              <span className={`flex items-center gap-1.5 text-[12.5px] ${p.role === "kept" && real ? "text-accent" : "text-fg-3"}`}><span className={`size-2 shrink-0 rounded-[3px] ${tones[i]}`} /><span className="min-w-0 [overflow-wrap:anywhere]">{isModel ? `“${props.model!.label}”` : p.label}</span></span>
-              <span className={`tnum mt-0.5 block text-[16px] font-semibold ${p.role === "kept" && real ? "text-accent" : ""}`}>{fmt(isModel ? modelValue : values[i]!, props.format)}</span>
-            </button>
-          );
-        })}
+      <Header title={props.title} real={real} set={(r) => { setReal(r); setPick(null); }} belief={!!props.model} />
+      {/* Every part carries its own value and label, so a bar never waits for a legend further down the page. */}
+      <div ref={box} data-layout={columns ? "columns" : "rows"}
+        className={columns ? "grid grid-rows-[auto_auto] gap-x-[3px] transition-[grid-template-columns] duration-500 ease-[var(--ease-drawer)] motion-reduce:transition-none" : "flex flex-col gap-y-3.5"}
+        style={columns ? { gridTemplateColumns: parts.map((p) => (p.shown ? "minmax(0,1fr)" : "minmax(0,0fr)")).join(" ") } : undefined}>
+        {parts.map((p, i) => columns ? (
+          <Part key={i} tap={tap(i)} className={`group row-span-2 grid min-w-0 grid-rows-subgrid ${p.shown ? "" : "overflow-hidden"}`} hidden={!p.shown}>
+            <Column value={p.value} share={p.share} className={`transition-opacity duration-300 ${p.shown ? "" : "opacity-0"} ${p.kept ? "text-accent" : ""}`}>
+              <span className={`h-full rounded-t-[10px] rounded-b-[3px] transition-[background-color] duration-500 group-enabled:group-hover:brightness-125 ${p.empty ? "border border-dashed border-line-strong" : p.tone} ${p.kept ? "shadow-[0_0_48px_-12px_var(--accent)]" : ""} ${ring(i)}`} />
+            </Column>
+            <ColumnLabel width={width && !p.belief ? (width - COL_GAP * (parts.length - 1)) / parts.length : undefined} className={`${p.shown ? "" : "opacity-0"} ${p.kept ? "text-accent" : "text-fg-2"}`}>{p.label}</ColumnLabel>
+          </Part>
+        ) : p.shown && (
+          <Part key={i} tap={tap(i)} hidden={false} className={`-m-1.5 rounded-lg p-1.5 enabled:hover:bg-surface ${ring(i)}`}>
+            <Row label={p.label} value={p.value} share={p.empty ? 0 : p.share} tone={p.tone} accent={p.kept} />
+          </Part>
+        ))}
       </div>
       {props.param && <div className="mt-7"><Slider p={props.param} x={x} set={setX} autoFocus={real} /></div>}
-      {totals.length > 0 && real && (
-        <div className="rise mt-6 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-5">
-          {totals.map((t) => (
-            <div key={t.label}>
-              <div className="text-[12.5px] text-fg-3">{t.label}</div>
-              <div className={`tnum text-stat font-semibold leading-tight tracking-[-0.035em] ${t.accent ? "text-accent" : ""}`}>{fmt(t.f(x), props.format)}</div>
-            </div>
-          ))}
+      {totals.length === 1 && real && (
+        <div className="rise mt-6 border-t border-line pt-5">
+          <div className="text-[13px] text-fg-3">{totals[0]!.label}</div>
+          <div className={`tnum text-stat font-semibold leading-tight tracking-[-0.035em] ${totals[0]!.accent ? "text-accent" : ""}`}>{fmt(totals[0]!.f(x), props.format)}</div>
         </div>
       )}
+      {totals.length === 2 && real && <Totals peak={totalPeak} items={totals.map((t) => ({ label: t.label, accent: t.accent, amount: t.f(x), value: fmt(t.f(x), props.format) }))} />}
       {props.ask && real && (
         <div className="mt-7">
-          <p className="text-[16px] font-medium">{props.ask.question} <span className="font-normal text-fg-3">Tap a column.</span></p>
+          <p className="text-[16px] font-medium">{props.ask.question} <span className="font-normal text-fg-3">Tap a bar.</span></p>
           {pick !== null && (
             <p className={`rise mt-2 ${pick === props.ask.answer ? "text-ok" : "text-miss"}`}>
               {pick === props.ask.answer ? "Right." : <Inline text={props.ask.wrong} />}
@@ -197,11 +242,8 @@ function Flow({ props }: { props: P<"Flow"> }) {
   const modelSpots = useMemo(() => placeLabels(layout, layout.modelEdges.map((e) => ({ ...e, value: undefined, lift: 1.5 }))), [layout]);
   return (
     <section>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 [&>*]:mb-4">
-        <div className="min-w-0 flex-1 basis-[min(100%,12rem)] text-[13px] text-fg-3">{props.title}</div>
-        {props.model && <div className="max-[300px]:w-full"><ModelToggle real={real} set={setReal} /></div>}
-      </div>
-      <HScroll center={(() => { const n = layout.nodes.find((x) => x.id === focus); return n ? (n.x + layout.nodeW / 2) / layout.w : undefined; })()}>
+      <Header title={props.title} real={real} set={setReal} belief={!!props.model} />
+      <HScroll contain center={(() => { const n = layout.nodes.find((x) => x.id === focus); return n ? (n.x + layout.nodeW / 2) / layout.w : undefined; })()}>
       <svg ref={crop.ref} viewBox={`0 ${crop.y} ${layout.w} ${crop.h}`} className="block" style={spill(Math.round(layout.w * MIN_SCALE))} role="img"
         aria-label={(real ? props.edges : (props.model?.edges ?? [])).map((e) => `${nodeLabel(e.from)} to ${nodeLabel(e.to)}: ${e.label}`).join(". ")}>
         <g className="transition-opacity duration-500" style={{ opacity: real ? 1 : 0 }}>
@@ -245,7 +287,7 @@ function Flow({ props }: { props: P<"Flow"> }) {
         </g>
       </svg>
       </HScroll>
-      {props.model && !real && <p className="mt-5 text-fg-2">This is the picture in your head.</p>}
+      {props.model && !real && <p className="mt-5 text-fg-2"><Drawn /></p>}
       {real && props.caption && <p className="wrap-pretty rise mt-5 text-fg-2"><Inline text={props.caption} /></p>}
     </section>
   );
@@ -302,13 +344,15 @@ function Scrubber({ props }: { props: P<"Scrubber"> }) {
   return (
     <section>
       <Kicker>{props.title}</Kicker>
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5">
         {rows.map((r) => {
           const v = r.f(x);
           return (
             <div key={r.label}>
-              <div className={`tnum text-stat font-semibold leading-none tracking-[-0.035em] ${r.accent ? "text-accent" : ""}`}>{fmt(v, props.format)}</div>
-              <div className="mt-1.5 text-[13.5px] text-fg-3">{r.label}</div>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className={`tnum text-stat font-semibold leading-none tracking-[-0.035em] ${r.accent ? "text-accent" : ""}`}>{fmt(v, props.format)}</span>
+                <span className="text-[13.5px] text-fg-3">{r.label}</span>
+              </div>
               <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-surface">
                 <div className={`h-full rounded-full ${r.accent ? "bg-accent shadow-[0_0_24px_var(--accent)]" : "bg-fg/40"}`} style={{ width: `${Math.min(100, (Math.abs(v) / peak) * 100)}%` }} />
               </div>
@@ -379,7 +423,7 @@ function Order({ props }: { props: P<"Order"> }) {
   return (
     <section>
       <Headline>{props.prompt}</Headline>
-      <ol className="mt-7 border-b border-line">
+      <ol className="rows-end mt-7">
         {items.map((from, n) => (
           <li key={from} className={`bleed flex items-center gap-3 border-t border-line py-1.5 max-[300px]:gap-1.5 ${checked ? (from === n ? "text-ok" : "text-miss") : ""}`}>
             <span className="tnum w-4 font-mono text-[12px] text-fg-3 max-[300px]:hidden">{checked ? (from === n ? "✓" : "✕") : n + 1}</span>
@@ -435,10 +479,12 @@ function Code({ props }: { props: P<"Code"> }) {
 }
 
 function Choice({ props }: { props: P<"Choice"> }) {
-  const { card, ready, onAnswer, active } = useBeat();
+  const { card, ready, onAnswer, active, guessed } = useBeat();
   const order = useMemo(() => shuffle(props.options, `${card.id}:${props.question}:${new Date().toDateString()}`), [props.options, props.question, card.id]);
   const [picked, setPicked] = useState<number | null>(null);
-  useEffect(() => ready(picked !== null), [ready, picked]);
+  // After "I guessed" on a check, the idea waits until he says it in his own words or skips with Continue.
+  const [held, setHeld] = useState<Held>(null);
+  useEffect(() => ready(picked !== null && !held), [ready, picked, held]);
   const explanationEnd = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (picked === null) return;
@@ -447,22 +493,25 @@ function Choice({ props }: { props: P<"Choice"> }) {
   const correctAt = order.findIndex((o) => o.item.correct);
   const statements = new Map(card.misconceptions.map((m) => [m.id, m.statement]));
   const answeredSync = useRef(false);
+  const [answer, setAnswer] = useState<Answer | null>(null);
   const pick = (n: number) => {
     if (answeredSync.current) return;
     answeredSync.current = true;
     setPicked(n);
     const o = order[n]!;
-    if (props.role === "check") onAnswer({ optionIndex: o.from, correct: o.item.correct, misconception: o.item.correct ? null : (o.item.misconception ?? null) });
+    const a = { id: crypto.randomUUID(), optionIndex: o.from, correct: o.item.correct, misconception: o.item.correct ? null : (o.item.misconception ?? null) };
+    setAnswer(a);
+    if (props.role === "check") onAnswer(a);
   };
   useNumberKeys(order.length, pick, active && picked === null);
-  useAction(picked === null ? { hint: "Pick an answer" } : null);
+  useAction(picked === null ? { hint: "Pick an answer" } : held ? { label: "Continue", run: held.run } : null);
   const chosen = picked === null ? null : order[picked]!.item;
   const mark = (n: number): Mark => (picked === null ? "idle" : n === picked ? (n === correctAt ? "ok" : "miss") : n === correctAt ? "answer" : "dim");
   return (
     <section>
       <Kicker>{props.role === "check" ? "Check yourself" : "Predict"}</Kicker>
       <Headline><Inline text={props.question} /></Headline>
-      <div className="mt-7 border-b border-line">
+      <div className="rows-end mt-7">
         {order.map((o, n) => (
           <Option key={o.from} mark={mark(n)} hint={String(n + 1)} onClick={() => pick(n)} why={picked !== null && (n === picked || n === correctAt) ? o.item.why : undefined}>{o.item.text}</Option>
         ))}
@@ -472,12 +521,424 @@ function Choice({ props }: { props: P<"Choice"> }) {
           That pick comes from believing: <span className="text-fg"><Inline text={statements.get(chosen.misconception)!} /></span>
         </p>
       )}
+      {answer && (props.explain || (answer.correct && guessed)) && (
+        <AfterPick key={answer.id} answer={answer} question={props.question} options={props.options.flatMap((o) => [o.text, o.why])} check={props.role === "check"} explain={!!props.explain} hold={setHeld} />
+      )}
       <div ref={explanationEnd} className="scroll-mb-32" aria-hidden />
     </section>
   );
 }
 
-export const beats: { [K in keyof C]?: FC<{ props: P<K> }> } = { Claim, Split, Flow, Guess, Scrubber, Steps, Order, Reframe, Code, Choice, Plot, Matrix, Delta, Scene, Loop, Dots, Trace };
+// Saying the idea in your own words is the real check. A model grades it when one is set up; the tutor
+// always hears it. The verdict is labeled as the model's, never the card's. After a right pick on a check, words
+// that miss the idea ("Not yet.") count the pick as a guess.
+/** What a model said the learner's words got and left out, one line each. */
+export const GotMissed = ({ got, missed }: { got?: string; missed?: string }) => (
+  <>
+    {([["You got", got], ["Missing", missed]] as const).map(([label, text]) => text && (
+      <p key={label} className="wrap-pretty mt-1.5 text-[14.5px] leading-snug text-fg-2 [overflow-wrap:anywhere]"><span className="mr-1.5 text-[12px] font-medium text-fg-3">{label}</span><Inline literal text={text} /></p>
+    ))}
+  </>
+);
+type Checked = { graded: boolean; verdict?: "right" | "partly" | "wrong"; got?: string; missed?: string; error?: string; scheduled?: boolean };
+function OwnWords({ question, answer, onDone }: { question: string; answer?: Answer; onDone?: (r: Checked) => void }) {
+  const { card } = useBeat();
+  const [text, setText] = useState("");
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  const [result, setResult] = useState<Checked | null>(null);
+  const [sent, setSent] = useState("");
+  const grader = useContext(LocalGrader);
+  const send = async () => {
+    const words = text.trim();
+    if (!words || state === "busy") return;
+    setState("busy");
+    try {
+      const of = answer ? await savedReview(answer) : undefined;
+      const r = await fetch("/api/explained", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cardId: card.id, question, answer: words, of }) });
+      const b = await r.json();
+      if (!r.ok || !b.ok) return setState("failed");
+      setSent(words);
+      setResult(b);
+      setState("idle");
+      if (b.scheduled) dispatchEvent(new CustomEvent("review-settled"));
+      onDone?.(b);
+    } catch {
+      setState("failed");
+    }
+  };
+  const id = `own-${card.id}`;
+  if (result) {
+    const tone = result.verdict === "right" ? "text-ok" : result.verdict === "wrong" ? "text-miss" : "text-fg";
+    return (
+      <div className="rise mt-6 border-t border-line pt-5" role="status">
+        <p className="wrap-pretty text-[15px] leading-snug text-fg-2">“{sent}”</p>
+        {result.graded ? (
+          <>
+            <p className={`mt-3 text-[16px] font-medium ${tone}`}>{result.verdict === "right" ? "That's the idea." : result.verdict === "partly" ? "Partly there." : "Not yet."}</p>
+            <GotMissed got={result.got} missed={result.missed} />
+            <p className="mt-2.5 text-[11.5px] text-fg-3">From a model, not the card. Your tutor sees it too.</p>
+          </>
+        ) : (
+          <p className="mt-3 text-[14px] text-fg-2">{result.error ? "The model couldn't check it, so it went to your tutor." : "Sent to your tutor."}</p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="rise mt-6 border-t border-line pt-5">
+      <label htmlFor={id} className="text-[14px] text-fg-2">Now say the idea in your own words.</label>
+      <WordsBox id={id} value={text} set={setText} send={send} rows={2} maxLength={600} placeholder="One or two sentences" className={`mt-2.5 ${FIELD}`} />
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className={`text-[12px] ${state === "failed" ? "text-miss" : "text-fg-3"}`} role={state === "failed" ? "alert" : undefined}>
+          {state === "failed" ? "Couldn't send it. Try again." : <span className="max-[440px]:hidden"><kbd>↵</kbd> sends · <kbd>⇧↵</kbd> new line</span>}
+        </span>
+        <button type="button" onClick={send} disabled={!text.trim() || state === "busy"}
+          className="press rounded-full bg-raised px-4 py-1.5 text-[13px] font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line-strong)] disabled:opacity-35">
+          {state === "busy" ? "Checking" : grader ? "Check it" : "Send to tutor"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A beat that holds Continue: the pill runs `run` (a skip) before the beat counts as done. */
+type Held = { run: () => void } | null;
+
+// Everything under a pick. A right pick reached by logic or luck is not knowledge, so one optional tap says so: on a
+// check the card comes back tomorrow instead of in three days (Undo takes it back within the hour), the box asks for
+// the idea in his own words, and only after he answers or skips does the card show the idea and the terms the
+// question leaned on. On a predict the tap only tells the tutor.
+const GUESS_UNDO_MS = 3_600_000;
+function AfterPick({ answer, question, options, check, explain, unpack = true, hold }: { answer: Answer; question: string; options: string[]; check: boolean; explain: boolean; unpack?: boolean; hold: (h: Held) => void }) {
+  const { card, active, guessed } = useBeat();
+  const terms = useTerms();
+  const [state, setState] = useState<"idle" | "busy" | "failed" | "scheduled" | "noted">("idle");
+  const [undoFailed, setUndoFailed] = useState(false);
+  const [asked, setAsked] = useState(false); // the tap asked for his own words
+  const [said, setSaid] = useState(false); // he sent them, or skipped with Continue
+  const [undoOpen, setUndoOpen] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setUndoOpen(false), GUESS_UNDO_MS); return () => clearTimeout(t); }, []);
+  const canGuess = answer.correct && !!guessed;
+  const mark = async () => {
+    if (!guessed || (state !== "idle" && state !== "failed")) return;
+    setState("busy");
+    const outcome = await guessed(answer, question);
+    setState(outcome);
+    if (outcome !== "failed" && check) setAsked(true);
+  };
+  const undo = async () => {
+    if (!guessed || state !== "scheduled") return;
+    setUndoFailed(false);
+    setState("busy");
+    const outcome = await guessed(answer, question, true);
+    if (outcome === "failed") { setState("scheduled"); setUndoFailed(true); } else setState("idle");
+  };
+  useEffect(() => {
+    if (!active || !canGuess || (state !== "idle" && state !== "failed")) return;
+    const on = (e: KeyboardEvent) => { if (e.key === "g" && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target as HTMLElement).closest("input,textarea")) { e.preventDefault(); mark(); } };
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  });
+  const showIdea = unpack && check && asked;
+  const waiting = showIdea && !said;
+  const holdRef = useLatest(hold);
+  useEffect(() => { holdRef.current(waiting ? { run: () => setSaid(true) } : null); }, [waiting, holdRef]);
+  useEffect(() => () => holdRef.current(null), [holdRef]);
+  const counted = state === "scheduled" || state === "noted";
+  const note = !counted ? "" : undoFailed ? "Couldn't save that. Try again." : state === "scheduled" ? "Counted as a guess. Back tomorrow." : "Noted for your tutor.";
+  return (
+    <>
+      <div className="sr-only" role="status">{canGuess ? note : ""}</div>
+      {canGuess && (counted ? (
+        <div className="rise mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-fg-2">
+          <span className={undoFailed ? "text-miss" : ""} aria-hidden="true">{note}</span>
+          {state === "scheduled" && undoOpen && <button type="button" onClick={undo} className="press rounded-full px-3 py-1 text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg">Undo</button>}
+        </div>
+      ) : (
+        <div className="rise mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-fg-3">
+          <span className={state === "failed" ? "text-miss" : ""} role={state === "failed" ? "alert" : undefined}>{state === "failed" ? "Couldn't save that. Try again." : "Reasoned it out or guessed?"}</span>
+          <button type="button" onClick={mark} disabled={state === "busy"} className="press rounded-full px-3 py-1 text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg">I guessed<kbd className="ml-1.5 max-[440px]:hidden">g</kbd></button>
+        </div>
+      ))}
+      {(explain || asked) && (
+        <OwnWords question={question} answer={answer.correct && check ? answer : undefined}
+          onDone={(r) => { setSaid(true); if (r.scheduled) setState("scheduled"); }} />
+      )}
+      {showIdea && said && <Idea card={card} question={question} options={options} terms={terms} />}
+    </>
+  );
+}
+
+/** The idea, and the terms the question leaned on (longest match wins, as in TermText), the ones he flagged first. */
+function Idea({ card, question, options, terms }: { card: BeatCtx["card"]; question: string; options: string[]; terms: ReturnType<typeof useTerms> }) {
+  const text = [question, ...options].join(" \n ");
+  const all = terms?.terms ?? [];
+  const hits = [...text.matchAll(matcher(all) ?? /$^/g)].map((m) => lookup(all, m[1]!)).filter((t): t is NonNullable<typeof t> => !!t);
+  const used = [...new Set(hits)].sort((a, b) => Number(terms!.unclear.has(b.term.toLowerCase())) - Number(terms!.unclear.has(a.term.toLowerCase()))).slice(0, 4);
+  return (
+    <div className="rise mt-6 border-t border-line pt-5">
+      <p className="wrap-pretty text-[16px] leading-snug text-fg"><span className="mr-1.5 text-[12px] font-medium text-fg-3">The idea</span><TermText text={card.correct} /></p>
+      {used.length > 0 && (
+        <dl className="mt-4 space-y-3">
+          {used.map((t) => (
+            <div key={t.term}>
+              <dt className="text-[14px] font-semibold">{t.term}</dt>
+              <dd className="wrap-pretty text-[14.5px] leading-snug text-fg-2">{t.plain} <span className="text-fg-3">{t.example}</span></dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
+// A term card: the term where a card uses it, its meaning among other terms' meanings, then the full gloss.
+// The term itself is never underlined here, so its popover can't give the answer away.
+function TermCheck({ props }: { props: TermCheckProps }) {
+  const { card, ready, onAnswer, active, guessed } = useBeat();
+  const order = useMemo(() => shuffle(props.options, `${card.id}:${new Date().toDateString()}`), [props.options, card.id]);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const answeredSync = useRef(false);
+  useEffect(() => ready(picked !== null), [ready, picked]);
+  const pick = (n: number) => {
+    if (answeredSync.current) return;
+    answeredSync.current = true;
+    setPicked(n);
+    const o = order[n]!;
+    const a = { id: crypto.randomUUID(), optionIndex: o.from, correct: o.item.correct, misconception: null };
+    setAnswer(a);
+    onAnswer(a);
+  };
+  // Recall mode, when no other meaning exists to choose from: think of it, see it, then say whether you knew it.
+  const recall = order.length === 0;
+  const [shown, setShown] = useState(false);
+  const rate = (knew: boolean) => {
+    if (answeredSync.current) return;
+    answeredSync.current = true;
+    setPicked(knew ? 0 : 1);
+    const a = { id: crypto.randomUUID(), optionIndex: knew ? 0 : 1, correct: knew, misconception: null };
+    setAnswer(a);
+    onAnswer(a);
+  };
+  useNumberKeys(recall ? (shown ? 2 : 0) : order.length, recall ? (n) => rate(n === 0) : pick, active && picked === null);
+  useAction(picked !== null ? null : recall ? (shown ? { hint: "Did you know it?" } : { label: "Show the meaning", run: () => setShown(true) }) : { hint: "Pick an answer" });
+  const correctAt = order.findIndex((o) => o.item.correct);
+  const mark = (n: number): Mark => (picked === null ? "idle" : n === picked ? (n === correctAt ? "ok" : "miss") : n === correctAt ? "answer" : "dim");
+  const right = picked !== null && (recall ? picked === 0 : picked === correctAt);
+  const question = `What does “${props.term}” mean${props.sentence ? " here" : ""}?`;
+  return (
+    <section>
+      <Kicker>Term</Kicker>
+      {props.sentence && (
+        <figure className="mb-6">
+          <blockquote className="wrap-pretty text-[17px] leading-snug text-fg-2"><Spotlit text={props.sentence} term={props.term} aliases={props.aliases} /></blockquote>
+          {props.from && <figcaption className="mt-1.5 text-[12.5px] text-fg-3">From “{props.from}”</figcaption>}
+        </figure>
+      )}
+      <Headline>{question}</Headline>
+      {!recall && (
+        <div className="rows-end mt-7">
+          {order.map((o, n) => (
+            <Option key={o.from} mark={mark(n)} hint={String(n + 1)} onClick={() => pick(n)}
+              why={picked !== null && n === picked && !o.item.correct && o.item.term ? `That's “${o.item.term}”.` : undefined}>{o.item.text}</Option>
+          ))}
+        </div>
+      )}
+      {recall && !shown && <p className="mt-4 text-[15px] text-fg-3">Say it to yourself first.</p>}
+      {recall && shown && (
+        <>
+          <p className="rise wrap-pretty mt-6 text-[17px] leading-snug text-fg">{props.plain}</p>
+          <div className="rows-end rise mt-5">
+            {(["I knew it", "I didn't"] as const).map((label, n) => (
+              <Option key={label} mark={picked === null ? "idle" : picked === n ? (n === 0 ? "ok" : "chosen") : "dim"} hint={String(n + 1)} onClick={() => rate(n === 0)}>{label}</Option>
+            ))}
+          </div>
+        </>
+      )}
+      {picked !== null && (
+        <dl className="rise mt-6 space-y-2.5">
+          <TermLine label="For example">{props.example}</TermLine>
+          {props.why && <TermLine label="Here">{props.why}</TermLine>}
+          {props.contrast && <TermLine label="Not the same as">{props.contrast}</TermLine>}
+        </dl>
+      )}
+      {right && answer && guessed && <AfterPick key={answer.id} answer={answer} question={question} options={[]} check explain={false} unpack={false} hold={noHold} />}
+    </section>
+  );
+}
+
+const noHold = () => {};
+
+const TermLine = ({ label, children }: { label: string; children: string }) => (
+  <div><dt className="inline text-[12px] font-medium text-fg-3">{label} </dt><dd className="wrap-pretty inline text-[14.5px] leading-snug text-fg-2"><TermText text={children} /></dd></div>
+);
+
+// The sentence with its term lit (by any spelling) and every other glossed term still explainable.
+function Spotlit({ text, term, aliases }: { text: string; term: string; aliases?: string[] }) {
+  const re = useMemo(() => matcher([{ term, aliases, plain: "", example: "" }]), [term, aliases]);
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(re ?? /$^/g)) {
+    if (m.index! > last) parts.push(<TermText key={last} text={text.slice(last, m.index)} />);
+    parts.push(<strong key={m.index! + 0.5} className="font-semibold text-fg">{m[0]}</strong>);
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) parts.push(<TermText key={last} text={text.slice(last)} />);
+  return <>“{parts}”</>;
+}
+
+// Two named cases. The belief (one answer for both) shows first when there is one. From 440px the cases then sit
+// side by side, so he compares them instead of holding one in memory; below that a toggle flips between them and
+// each value that differs slides in. Done once both cases have been seen.
+type Side = "model" | "a" | "b";
+const WIDE = "(min-width: 440px)";
+function useWide() {
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
+  useEffect(() => {
+    const m = matchMedia(WIDE);
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
+}
+// The view and the cases seen live here, so resizing across 440px keeps them.
+type CompareView = { side: Side; seen: ReadonlySet<Side>; show: (s: Side) => void; showBoth: () => void };
+function Compare({ props }: { props: P<"Compare"> }) {
+  const wide = useWide();
+  const { ready } = useBeat();
+  const [side, setSide] = useState<Side>(props.model ? "model" : "a");
+  const [seen, setSeen] = useState<ReadonlySet<Side>>(() => new Set([props.model ? "model" : "a"]));
+  const show = (s: Side) => { setSide(s); setSeen((v) => (v.has(s) ? v : new Set(v).add(s))); };
+  const showBoth = () => { setSide((s) => (s === "model" ? "a" : s)); setSeen((v) => (v.has("a") && v.has("b") ? v : new Set(v).add("a").add("b"))); };
+  const done = seen.has("a") && seen.has("b");
+  useEffect(() => ready(done), [ready, done]);
+  const view = { side, seen, show, showBoth };
+  return wide ? <CompareSideBySide props={props} view={view} /> : <CompareToggle props={props} view={view} />;
+}
+
+const compareTone = (r: P<"Compare">["rows"][number]) => (squash(r.a) === squash(r.b) ? "text-fg-3" : r.accent ? "font-medium text-accent" : "text-fg");
+
+function CompareSideBySide({ props, view }: { props: P<"Compare">; view: CompareView }) {
+  const real = view.side !== "model";
+  const show = (r: boolean) => (r ? view.showBoth() : view.show("model"));
+  // Side by side shows both cases at once, so any case view counts as seeing both.
+  useEffect(() => { if (real) view.showBoth(); }, [real]); // eslint-disable-line react-hooks/exhaustive-deps -- view is a new object each render; only the side matters
+  useAction(real ? null : { label: "See what happens", run: () => show(true) });
+  return (
+    <section>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="drawing-title min-w-0 text-[13px] text-fg-3">{props.title}</div>
+        {props.model && <ModelToggle real={real} set={show} />}
+      </div>
+      {!real && props.model ? <ModelRows props={props} /> : (
+        <div role="table" aria-label={props.title} className="border-b border-line">
+          <div role="row" className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_minmax(0,1fr)] gap-x-4 pb-2">
+            <span role="columnheader" />
+            {(["a", "b"] as const).map((s) => (
+              <span key={s} role="columnheader" className="min-w-0">
+                <span className="wrap-balance block text-[14px] font-semibold leading-tight">{props[s].label}</span>
+                {props[s].note && <span className="wrap-pretty mt-1 block text-[12.5px] leading-snug text-fg-3"><Inline text={props[s].note!} /></span>}
+              </span>
+            ))}
+          </div>
+          {props.rows.map((r, i) => (
+            <div key={r.label} role="row" className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_minmax(0,1fr)] gap-x-4 border-t border-line py-3">
+              <span role="rowheader" className="pt-[2px] text-[13px] text-fg-3">{r.label}</span>
+              {(["a", "b"] as const).map((s) => (
+                <span key={s} role="cell" style={{ animationDelay: `${i * 40}ms` }} className={`swap wrap-pretty min-w-0 text-[15.5px] leading-snug ${compareTone(r)}`}><Inline text={r[s]} /></span>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {real && props.caption && <p className="wrap-pretty rise mt-5 text-fg-2"><Inline text={props.caption} /></p>}
+    </section>
+  );
+}
+
+/** The belief: one answer for every row, the same in both cases. */
+function ModelRows({ props }: { props: P<"Compare"> }) {
+  const own = useOwnBelief();
+  return (
+    <>
+      <p className="swap mt-3 min-h-[1.5em] text-[14px] text-fg-2">{modelName(own)}: <span className="font-semibold text-fg">“{props.model!.label}”</span></p>
+      <dl className="mt-3 border-b border-line">
+        {props.rows.map((r, i) => (
+          <div key={r.label} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-4 border-t border-line py-3 max-[300px]:grid-cols-1 max-[300px]:gap-y-0.5">
+            <dt className="pt-[2px] text-[13px] text-fg-3">{r.label}</dt>
+            <dd style={{ animationDelay: `${i * 40}ms` }} className="swap wrap-pretty text-[16px] leading-snug text-fg-2"><Inline text={props.model!.rows[i]!} /></dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-5 text-fg-2"><Drawn /></p>
+    </>
+  );
+}
+
+function CompareToggle({ props, view }: { props: P<"Compare">; view: CompareView }) {
+  const { active } = useBeat();
+  const own = useOwnBelief();
+  const sides: Side[] = props.model ? ["model", "a", "b"] : ["a", "b"];
+  const { side, seen, show } = view;
+  const done = seen.has("a") && seen.has("b");
+  const next: Side = side === "a" ? "b" : "a";
+  useAction(done ? null : side === "model" ? { label: "See what happens", run: () => show("a") } : { label: "See the other case", run: () => show(next) });
+  useEffect(() => {
+    if (!active) return;
+    const on = (e: KeyboardEvent) => { if (e.key === "m" && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey) show(next); };
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  });
+  const label = (s: Side) => (s === "model" ? modelName(own) : props[s].label);
+  const note = side === "model" ? undefined : props[side].note;
+  const tabs = useRef<HTMLDivElement>(null);
+  const keys = (e: React.KeyboardEvent) => {
+    const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const n = sides[(sides.indexOf(side) + d + sides.length) % sides.length]!;
+    show(n);
+    tabs.current?.querySelectorAll<HTMLElement>('[role="tab"]')[sides.indexOf(n)]?.focus();
+  };
+  return (
+    <section>
+      <div className="drawing-title mb-4 text-[13px] text-fg-3">{props.title}</div>
+      <div ref={tabs} role="tablist" aria-label="Cases" onKeyDown={keys}
+        className={`grid gap-[3px] rounded-[16px] bg-raised p-[3px] text-[13px] max-[300px]:grid-cols-1 ${sides.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+        {sides.map((s) => (
+          <button key={s} type="button" role="tab" aria-selected={side === s} tabIndex={side === s ? 0 : -1} onClick={() => show(s)}
+            className={`press wrap-balance min-w-0 rounded-[13px] px-2.5 py-1.5 leading-tight transition-colors duration-200 ${side === s ? "bg-surface text-fg shadow-[0_1px_2px_rgb(0_0_0/0.3)]" : "text-fg-3 hover:text-fg-2"}`}>{label(s)}</button>
+        ))}
+      </div>
+      <div role="tabpanel" aria-label={label(side)}>
+        {side === "model" ? <ModelRows props={props} /> : (
+          <>
+            <p key={`note-${side}`} className="swap mt-3 min-h-[1.5em] text-[14px] text-fg-3">{note && <Inline text={note} />}</p>
+            <dl className="mt-3 border-b border-line">
+              {props.rows.map((r, i) => (
+                <div key={r.label} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-4 border-t border-line py-3 max-[300px]:grid-cols-1 max-[300px]:gap-y-0.5">
+                  <dt className="pt-[2px] text-[13px] text-fg-3">{r.label}</dt>
+                  <dd key={squash(r.a) === squash(r.b) ? "same" : side} style={{ animationDelay: `${i * 40}ms` }}
+                    className={`swap wrap-pretty text-[16px] leading-snug ${compareTone(r)}`}><Inline text={r[side]} /></dd>
+                </div>
+              ))}
+            </dl>
+            {/* The caption names the difference; on a narrow pane it stays under each case so neither has to be remembered. */}
+            {props.caption && <p className="wrap-pretty mt-5 text-fg-2"><Inline text={props.caption} /></p>}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Screens that only derived cards use; they are not in the catalog, so no card file can name them. */
+export const derived: Record<string, FC<{ props: any }>> = { TermCheck, Method: MethodBeat, RunCheck };
+
+export const beats: { [K in keyof C]?: FC<{ props: P<K> }> } = { Claim, Split, Flow, Guess, Scrubber, Steps, Order, Reframe, Code, Choice, Plot, Matrix, Delta, Compare, Scene, Loop, Dots, Trace, Interactive };
 
 function CountUp({ to, format }: { to: number; format?: Format }) {
   const [v, setV] = useState(0);
@@ -496,28 +957,40 @@ function CountUp({ to, format }: { to: number; format?: Format }) {
   return <>{fmt(v, format)}</>;
 }
 
-// Scrolls sideways when the pane is narrower than the diagram; fades the right edge while more is hidden there.
-function HScroll({ children, center }: { children: ReactNode; center?: number }) {
-  const [more, setMore] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+// Fades whichever edge of a sideways scroller hides more, so content cut off on either side reads as "scroll for more".
+const FADES = ["", "[mask-image:linear-gradient(to_right,transparent,#000_28px)]", "[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]", "[mask-image:linear-gradient(to_right,transparent,#000_28px,#000_calc(100%-28px),transparent)]"];
+export function useEdgeFade<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [edges, setEdges] = useState(0); // 1: more on the left, 2: more on the right
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setEdges((el.scrollLeft > 1 ? 1 : 0) | (el.scrollLeft + el.clientWidth < el.scrollWidth - 1 ? 2 : 0));
+    const ro = new ResizeObserver(check);
+    const watch = () => { ro.disconnect(); ro.observe(el); for (const c of el.children) ro.observe(c); check(); };
+    watch();
+    const mo = new MutationObserver(watch);
+    mo.observe(el, { childList: true });
+    el.addEventListener("scroll", check, { passive: true });
+    return () => { ro.disconnect(); mo.disconnect(); el.removeEventListener("scroll", check); };
+  }, []);
+  // The scroller or a control in it, once focused, stays fully visible.
+  return [ref, edges ? `${FADES[edges]} has-[:focus-visible]:[mask-image:none] focus-visible:[mask-image:none]` : ""] as const;
+}
+
+// Scrolls sideways when the pane is narrower than the drawing.
+// contain: keep a sideways swipe that reaches the edge from scrolling the page or a carousel around it.
+export function HScroll({ children, center, contain, className = "" }: { children: ReactNode; center?: number; contain?: boolean; className?: string }) {
+  const [ref, fade] = useEdgeFade<HTMLDivElement>();
   // center: where the node that matters sits, as a fraction of the width; scroll it into the middle.
   useEffect(() => {
     const el = ref.current;
     if (!el || center === undefined || el.scrollWidth <= el.clientWidth) return;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollTo({ left: center * el.scrollWidth - el.clientWidth / 2, behavior: reduce ? "auto" : "smooth" });
-  }, [center]);
-  useEffect(() => {
-    const el = ref.current!;
-    const check = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    el.addEventListener("scroll", check, { passive: true });
-    return () => { ro.disconnect(); el.removeEventListener("scroll", check); };
-  }, []);
+  }, [center]); // eslint-disable-line react-hooks/exhaustive-deps -- ref is stable
   return (
-    <div ref={ref} className={`bleed overflow-x-auto overscroll-x-contain ${more ? "[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]" : ""}`}>
+    <div ref={ref} className={`bleed overflow-x-auto ${contain ? "overscroll-x-contain" : ""} ${fade} ${className}`}>
       {children}
     </div>
   );

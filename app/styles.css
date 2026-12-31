@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./controls.css";
 
 /* Two tiers: raw palette, then semantic tokens. Components use only the semantic names. */
 @theme {
@@ -23,6 +24,7 @@
   --color-miss-soft: var(--wrong-soft);
 
   --text-quote: clamp(21px, 5vw + 11px, 32px);
+  --text-ask: clamp(17px, 1.7vw + 11px, 21px);
   --text-head: clamp(19px, 3.4vw + 11.5px, 27px);
   --text-sub: clamp(17px, 2.6vw + 11px, 22px);
   --text-num: clamp(17px, 3vw + 10px, 24px);
@@ -30,7 +32,18 @@
   --text-big: clamp(34px, 9vw + 12px, 60px);
 }
 
-:root { --gutter: clamp(14px, 6vw, 32px); }
+/* A feed post is denser than the card player: its question is a step smaller, so all four answers fit on a phone. */
+/* Beats stacked on one page (all screens, feed steps, tutor pictures) drop the one-screen minimum height. */
+@utility flat { & > section { min-height: 0; } }
+/* A list of full-bleed rows (.bleed) ends on a full-bleed hairline too. */
+@utility rows-end { &::after { content: ""; display: block; border-top: 1px solid var(--color-line); margin-inline: calc(-1 * var(--gutter)); } }
+
+[data-post] { --text-head: clamp(18px, 1.6vw + 12px, 22px); }
+
+:root { --gutter: clamp(14px, 6vw, 32px); --draw-h: clamp(170px, 42vw, 270px); --dots-h: 420px; --plot-w: none; }
+/* In a tutor turn a drawing shares the first screen with the question, the givens and the answer box. */
+.picture { --text-stat: 26px; --text-num: 19px; --draw-h: clamp(120px, 15dvh, 170px); --dots-h: clamp(170px, 26dvh, 230px); --plot-w: 420px; }
+.picture .drawing-title { color: var(--fg-2); font-weight: 500; }
 .gutter { padding-inline: var(--gutter); }
 .bleed { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
 
@@ -62,11 +75,11 @@
     --line-strong: rgb(0 0 0 / 0.14);
     --fg: #17171a;
     --fg-2: #56565d;
-    --fg-3: #74747c;
+    --fg-3: #717179;
     --accent: #4453d6;
     --accent-soft: rgb(68 83 214 / 0.08);
-    --right: #148a55;
-    --right-soft: rgb(20 138 85 / 0.08);
+    --right: #117a4a;
+    --right-soft: rgb(17 122 74 / 0.08);
     --wrong: #c8412d;
     --wrong-soft: rgb(200 65 45 / 0.07);
     --pill: rgb(255 255 255 / 0.85);
@@ -85,9 +98,16 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
-body { margin: 0; }
+/* --kb: how much of the page a phone's keyboard covers (WordsBox in chrome.tsx). */
+body { margin: 0; padding-bottom: var(--kb, 0px); }
 ::selection { background: var(--accent-soft); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A text box shows its focus on its own edge. Transparent, not none: high-contrast mode still draws it. */
+textarea:focus-visible { outline-color: transparent; }
+/* In a layer, so a round button keeps its own radius while focused. */
+@layer base { :focus-visible { border-radius: 8px; } }
+/* A dialog or a group takes focus so keys reach it; its own box is not a control, so it shows no ring. */
+[role="dialog"]:focus-visible, [role="group"]:focus-visible, dialog:focus-visible { outline: none; }
 .tnum { font-variant-numeric: tabular-nums; }
 .wrap-pretty { text-wrap: pretty; }
 .wrap-balance { text-wrap: balance; }
@@ -97,6 +117,16 @@ kbd { font: 500 10.5px/1 var(--font-mono); padding: 2px 4px; border-radius: 4px;
 .rise { animation: rise 260ms var(--ease-out) both; }
 .press { transition: transform 160ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out), opacity 150ms var(--ease-out); }
 .press:active:not(:disabled) { transform: scale(0.97); }
+/* Popovers grow from where they point; only on the way in. */
+@keyframes pop { from { opacity: 0; transform: translateY(3px) scale(0.98); } }
+.pop { animation: pop 140ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .pop { animation: fade 100ms linear both; } }
+/* A value that changes in place (Compare's rows): a short lift and fade, staggered by the caller. */
+@keyframes swap { from { opacity: 0; transform: translateY(5px); } }
+.swap { animation: swap 240ms var(--ease-out) both; }
+/* The scenario drawer slides up from the bottom edge, on the same curve as the beats. */
+@keyframes sheet { from { transform: translateY(100%); } }
+.sheet { animation: sheet 380ms var(--ease-drawer) both; }
 @keyframes nope { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
 .nope { animation: nope 320ms var(--ease-out); }
 
@@ -113,24 +143,14 @@ kbd { font: 500 10.5px/1 var(--font-mono); padding: 2px 4px; border-radius: 4px;
 
 @media (prefers-reduced-motion: reduce) {
   .rise { animation: fade 150ms linear both; }
+  .swap { animation: fade 150ms linear both; }
+  .sheet { animation: fade 150ms linear both; }
   .press:active:not(:disabled) { transform: none; }
   .nope { animation: none; }
+  input[type="range"]::-webkit-slider-thumb { transform: none !important; }
   ::view-transition-old(beat), ::view-transition-new(beat) { animation-name: fade; animation-duration: 150ms; }
   @keyframes fade { from { opacity: 0; } }
 }
-
-input[type="range"] { appearance: none; background: transparent; width: 100%; height: 32px; cursor: pointer; margin: 0; }
-input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(to right, var(--fg) var(--fill, 50%), var(--line-strong) var(--fill, 50%)); }
-input[type="range"]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -9.5px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 5px var(--canvas), 0 2px 8px rgb(0 0 0 / 0.45); transition: transform 160ms var(--ease-out); }
-input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.12); }
-input[type="range"]:disabled { cursor: default; }
-input[type="range"]::-moz-range-track { height: 3px; border-radius: 2px; background: var(--line-strong); }
-input[type="range"]::-moz-range-progress { height: 3px; border-radius: 2px; background: var(--fg); }
-input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--canvas), 0 0 0 5px var(--accent); }
-input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--fg); }
-input[type="range"]:focus-visible { outline: none; }
-@media (forced-colors: active) { input[type="range"]:focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; } }
-input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px var(--canvas), 0 0 0 7px var(--accent); }
 
 @keyframes flow { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 .flow-dot { animation: flow 1.8s linear infinite; offset-rotate: 0deg; }
@@ -140,5 +160,15 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px 
 .breathe { animation: breathe 2400ms ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .breathe { animation: none; } }
-::view-transition-group(skillmap), ::view-transition-group(tutortop) { animation: none; }
-::view-transition-old(skillmap), ::view-transition-new(skillmap), ::view-transition-old(tutortop), ::view-transition-new(tutortop) { animation: none; }
+::view-transition-group(tutortop), ::view-transition-old(tutortop), ::view-transition-new(tutortop) { animation: none; }
+/* The answer box has its own place in the page and holds the bottom edge while the turn is longer than the screen. */
+.dock { position: sticky; bottom: 0; z-index: 10; margin: 20px calc(-1 * var(--gutter)) 0; padding-inline: var(--gutter); padding-block: 8px max(12px, env(safe-area-inset-bottom)); background: var(--canvas); }
+/* What takes focus scrolls clear of the box. */
+html:has(.dock) { scroll-padding-bottom: 140px; }
+/* Typing in the box itself must not scroll the page: the padding would push the question's first lines off the top. */
+html:has(.dock textarea:focus) { scroll-padding-bottom: 0; }
+.dock::before { content: ""; position: absolute; inset: auto 0 100%; height: 16px; background: linear-gradient(to top, var(--canvas), transparent); pointer-events: none; }
+@media (max-height: 480px) { .dock { position: static; } }
+/* The skill map drops from the line that opens it; the question stays in view behind it. */
+.map { position: fixed; inset: calc(env(safe-area-inset-top) + 92px) max(var(--gutter), calc((100vw - 760px) / 2 + var(--gutter))) auto auto; margin: 0; width: min(380px, calc(100vw - 2 * var(--gutter))); max-height: calc(100dvh - 116px); overflow-y: auto; overscroll-behavior: contain; border-radius: 24px; background: var(--raised); color: inherit; box-shadow: inset 0 0 0 1px var(--line-strong), 0 24px 60px -20px rgb(0 0 0 / 0.7); transform-origin: top right; }
+.map::backdrop { background: transparent; }

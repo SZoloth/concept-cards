@@ -1,4 +1,4 @@
-// Runs skills/concept-cards/detector.md over the golden moments in fixtures/private (gitignored: real transcript excerpts) (label hidden) and judges each
+// Runs guide/detector.md over the golden moments in fixtures/private (gitignored: real transcript excerpts) (label hidden) and judges each
 // prediction against the label. Pass bar: 7 of 10.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
 const MODE = process.env.EVAL_MODE === "handoff" ? "handoff" : "cold";
-const rubric = readFileSync(join(root, "skills/concept-cards/detector.md"), "utf8");
+const rubric = readFileSync(join(root, "guide/detector.md"), "utf8");
 const golden: { id: string; concept: string; misconception: string; correct_model: string; context: string; kind: string; prompt_context?: string }[] =
   JSON.parse(readFileSync(join(root, "fixtures/private/golden.json"), "utf8"));
 
